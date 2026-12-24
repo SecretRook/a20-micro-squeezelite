@@ -1,5 +1,8 @@
 # A20 MICRO Squeezelite
 
+> **Provided as-is.** No support, no feature requests — Issues are disabled.
+> Use it, fork it, enjoy it.
+
 A headless, Squeezebox-style music player for the **Olimex A20-OLinuXino-MICRO**,
 with a piCorePlayer-style web management UI.
 
