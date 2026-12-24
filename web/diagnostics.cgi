@@ -1,0 +1,140 @@
+#!/bin/sh
+# Diagnostics: log viewer and command output, pCP-style.
+. "$(dirname "$0")/pcp_lib.sh"
+pcp_parse_form
+
+view="$FRM_view"
+[ -n "$view" ] || view="summary"
+
+esc() {
+  printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'
+}
+
+run_view() {
+  case "$1" in
+    slstatus)
+      systemctl status squeezelite --no-pager -l 2>&1 | head -n 40 ;;
+    sllog)
+      journalctl -u squeezelite -n 100 --no-pager 2>&1 | tail -n 100 ;;
+    audio)
+      echo '===== aplay -l ====='
+      aplay -l 2>&1
+      echo
+      echo '===== squeezelite -l ====='
+      /usr/bin/squeezelite -l 2>&1
+      echo
+      echo '===== /proc/asound/cards ====='
+      cat /proc/asound/cards 2>&1
+      echo
+      echo '===== ls -la /dev/snd ====='
+      ls -la /dev/snd 2>&1
+      echo
+      echo '===== loaded sound modules ====='
+      lsmod 2>/dev/null | grep -E '^(snd|sun4i)' || echo '(none)'
+      echo
+      echo '===== amixer -c 0 scontrols ====='
+      amixer -c 0 scontrols 2>&1
+      ;;
+    dmesg)
+      dmesg 2>/dev/null | grep -iE 'sun4i|codec|alsa|asoc|snd|audio' | tail -n 50
+      [ -n "$(dmesg 2>/dev/null | grep -iE 'sun4i|codec|alsa|asoc|snd|audio' | tail -n 50)" ] || echo '(no audio-related kernel messages)' ;;
+    network)
+      echo '===== ip addr ====='
+      ip addr 2>&1
+      echo
+      echo '===== ip route ====='
+      ip route 2>&1
+      echo
+      echo '===== /etc/resolv.conf ====='
+      cat /etc/resolv.conf 2>&1
+      echo
+      echo '===== /etc/network/interfaces.d/eth0 ====='
+      cat /etc/network/interfaces.d/eth0 2>&1
+      ;;
+    web)
+      journalctl -u squeezelite-web -n 50 --no-pager 2>&1 | tail -n 50 ;;
+    update)
+      if [ -r "$UPDATE_LOG" ]; then
+        tail -n 60 "$UPDATE_LOG"
+      else
+        echo '(no update log yet)'
+      fi ;;
+    system)
+      echo '===== uptime ====='
+      uptime 2>&1
+      echo
+      echo '===== free -m ====='
+      free -m 2>&1
+      echo
+      echo '===== df -h ====='
+      df -h 2>&1
+      echo
+      echo '===== vcgencmd-free temperature ====='
+      cat /sys/class/thermal/thermal_zone0/temp 2>&1
+      ;;
+    summary)
+      echo "Player:    $PLAYER_NAME ($(pcp_get_status))"
+      echo "LMS:       $SERVER_IP - web UI $(pcp_get_lms_status)"
+      echo "Mode:      $(pcp_get_lms_mode) / $(pcp_get_lms_title)"
+      echo "Volume:    $(pcp_get_lms_volume)"
+      echo "Output:    $OUTPUT_DEVICE"
+      echo "IP / MAC:  $(pcp_get_ip) / $(pcp_get_mac)"
+      echo "Uptime:    $(pcp_get_uptime)"
+      echo "Version:   $(pcp_get_squeezelite_version)"
+      echo "Kernel:    $(pcp_get_kernel)"
+      ;;
+    *)
+      echo 'Pick a section above.' ;;
+  esac
+}
+
+pcp_load_config
+status=$(pcp_get_status)
+
+pcp_page_start "Diagnostics" diagnostics
+
+pcp_table_top "Diagnostics"
+pcp_row_start even
+echo '   <p>Section</p>'
+pcp_row_mid
+for v in summary slstatus sllog audio dmesg network web update system; do
+  case "$v" in
+    slstatus) lbl="squeezelite status" ;;
+    sllog)    lbl="squeezelite log" ;;
+    audio)    lbl="audio devices" ;;
+    dmesg)    lbl="kernel audio messages" ;;
+    network)  lbl="network" ;;
+    web)      lbl="web server log" ;;
+    update)   lbl="update log" ;;
+    system)   lbl="system" ;;
+    summary)  lbl="summary" ;;
+  esac
+  if [ "$v" = "$view" ]; then
+    echo "   <p><a href=\"/cgi-bin/diagnostics.cgi?view=$v\"><b>$lbl</b></a></p>"
+  else
+    echo "   <p><a href=\"/cgi-bin/diagnostics.cgi?view=$v\">$lbl</a></p>"
+  fi
+done
+pcp_row_end
+echo '   <p>Choose a section</p>'
+pcp_row_close
+pcp_table_end
+
+out=$(run_view "$view")
+echo '<table class="bggrey">'
+echo ' <tr>'
+echo '  <td>'
+echo '   <div class="row">'
+echo '    <fieldset>'
+echo "     <legend>Output: $view</legend>"
+echo '     <pre style="background:#ffffff; padding:8px; overflow-x:auto; font-size:12px;">'
+esc "$out"
+echo '     </pre>'
+echo '    </fieldset>'
+echo '   </div>'
+echo '  </td>'
+echo ' </tr>'
+echo '</table>'
+
+pcp_page_end "$PLAYER_NAME" "$status"
+exit 0

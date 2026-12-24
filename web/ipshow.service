@@ -1,0 +1,12 @@
+[Unit]
+Description=Show player IP on HDMI console and /etc/issue
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/ipissue.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
