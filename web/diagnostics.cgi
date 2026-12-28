@@ -23,6 +23,9 @@ run_view() {
       echo '===== squeezelite -l ====='
       /usr/bin/squeezelite -l 2>&1
       echo
+      echo '===== squeezelite -L (volume controls) ====='
+      /usr/bin/squeezelite -L 2>&1
+      echo
       echo '===== /proc/asound/cards ====='
       cat /proc/asound/cards 2>&1
       echo

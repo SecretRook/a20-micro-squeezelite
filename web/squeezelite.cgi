@@ -37,6 +37,14 @@ if [ -n "$FRM_action" ]; then
       sleep 1
       did_update=1
       ;;
+    speakertest)
+      pcp_load_config
+      if pcp_speaker_test "$OUTPUT_DEVICE"; then
+        pcp_redirect "/cgi-bin/squeezelite.cgi?test=ok"
+      else
+        pcp_redirect "/cgi-bin/squeezelite.cgi?test=fail"
+      fi
+      ;;
   esac
 fi
 
@@ -101,6 +109,29 @@ pcp_row_end
 echo '   <p>Current squeezelite status</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="save">Save</button> <button type="submit" name="action" value="restart">Restart player</button> <button type="submit" name="action" value="extra_reset">Restore default</button>'
+pcp_table_end
+echo '</form>'
+
+test_msg=""
+case "$FRM_test" in
+  ok)   test_msg="<p style=\"color:#008800;\">Test tone played (440 Hz, about 3 seconds). The player was restarted.</p>" ;;
+  fail) test_msg="<p style=\"color:#cc0000;\">Test tone failed - the output device could not be opened. Output:</p>" ;;
+esac
+test_log="${SPEAKER_TEST_LOG:-/tmp/a20-speaker-test.log}"
+if [ -n "$test_msg" ] && [ -r "$test_log" ]; then
+  test_msg="$test_msg<pre style=\"background:#f4f4f4; padding:6px; overflow-x:auto;\">$(tail -n 12 "$test_log" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')</pre>"
+fi
+echo '<form method="post" action="/cgi-bin/squeezelite.cgi">'
+pcp_table_top "Speaker Test"
+echo "$test_msg"
+pcp_row_start even
+echo '   <p>Test tone</p>'
+pcp_row_mid
+echo "   <p>plays a 440 Hz sine on <b>$OUTPUT_DEVICE</b></p>"
+pcp_row_end
+echo '   <p>stops the player for a few seconds (the player is restarted afterwards) - raise the volume on the Main page first if needed</p>'
+pcp_row_close
+pcp_buttons_row '<button type="submit" name="action" value="speakertest">Play test tone (3 s)</button>'
 pcp_table_end
 echo '</form>'
 

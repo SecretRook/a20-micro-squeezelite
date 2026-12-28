@@ -12,10 +12,20 @@ if [ -n "$FRM_action" ]; then
       [ "${FRM_maxrate+set}" = "set" ] && SL_MAXRATE=$(pcp_clean_value "$FRM_maxrate")
       [ "${FRM_codecs+set}" = "set" ] && SL_CODECS=$(pcp_clean_value "$FRM_codecs")
       [ "${FRM_loglevel+set}" = "set" ] && SL_LOGLEVEL=$(pcp_clean_value "$FRM_loglevel")
+      [ "${FRM_close+set}" = "set" ] && SL_CLOSE=$(pcp_clean_value "$FRM_close")
+      [ "${FRM_buffers+set}" = "set" ] && SL_BUFFERS=$(pcp_clean_value "$FRM_buffers")
       pcp_compose_extra_args
       pcp_write_config
       systemctl restart squeezelite 2>/dev/null
       pcp_redirect "/cgi-bin/tweaks.cgi?saved=1"
+      ;;
+    cpu_pin_on)
+      pcp_set_cpu_pin 1
+      pcp_redirect "/cgi-bin/tweaks.cgi?cpu=1"
+      ;;
+    cpu_pin_off)
+      pcp_set_cpu_pin off
+      pcp_redirect "/cgi-bin/tweaks.cgi?cpu=1"
       ;;
   esac
 fi
@@ -75,6 +85,20 @@ pcp_row_end
 echo '   <p>-d all=level (debug writes to journal)</p>'
 pcp_row_close
 pcp_row_start odd
+echo '   <p>Close output idle (s)</p>'
+pcp_row_mid
+echo "   <input class=\"large13\" type=\"text\" name=\"close\" value=\"$SL_CLOSE\" placeholder=\"e.g. 10\">"
+pcp_row_end
+echo '   <p>-C seconds idle before closing the device (empty = keep open)</p>'
+pcp_row_close
+pcp_row_start even
+echo '   <p>Buffers (KB)</p>'
+pcp_row_mid
+echo "   <input class=\"large13\" type=\"text\" name=\"buffers\" value=\"$SL_BUFFERS\" placeholder=\"stream:output e.g. 2048:3445\">"
+pcp_row_end
+echo '   <p>-b internal buffers (empty = squeezelite default)</p>'
+pcp_row_close
+pcp_row_start odd
 echo '   <p>Composed options</p>'
 pcp_row_mid
 echo "   <p>$EXTRA_ARGS</p>"
@@ -106,16 +130,52 @@ pcp_row_close
 pcp_row_start odd
 echo '   <p>Mixer controls</p>'
 pcp_row_mid
-mix=$(amixer -c 0 scontrols 2>/dev/null | sed -n "s/.*'\([^']*\)'.*/\1/p" | tr '\n' ' ')
+mix=$(pcp_list_mixer_controls | tr '\n' ' ' | sed 's/ $//')
+if [ -z "$mix" ]; then
+  mix=$(amixer -c 0 scontrols 2>/dev/null | sed -n "s/.*'\([^']*\)'.*/\1/p" | tr '\n' ' ' | sed 's/ $//')
+fi
 if [ -n "$mix" ]; then
   echo "   <p>$mix</p>"
 else
-  echo '   <p style="color:#cc0000;">No ALSA mixer on card 0 (card missing or not loaded).</p>'
+  echo '   <p style="color:#cc0000;">No mixer controls found (squeezelite -L / amixer empty).</p>'
 fi
 pcp_row_end
-echo '   <p>amixer -c 0 scontrols</p>'
+echo '   <p>squeezelite -L (controls usable with -V)</p>'
 pcp_row_close
 pcp_table_end
+
+cpu_msg=""
+[ "$FRM_cpu" = "1" ] && cpu_msg="<p style=\"color:#008800;\">CPU pinning updated and player restarted.</p>"
+pin=$(pcp_get_cpu_pin)
+aff=$(pcp_cpu_affinity_now)
+echo '<form method="post" action="/cgi-bin/tweaks.cgi">'
+pcp_table_top "CPU Pinning"
+echo "$cpu_msg"
+pcp_row_start even
+echo '   <p>Configured</p>'
+pcp_row_mid
+if [ -n "$pin" ]; then
+  echo "   <p>CPU core $pin (CPUAffinity=$pin)</p>"
+else
+  echo '   <p>off - all cores (no CPUAffinity)</p>'
+fi
+pcp_row_end
+echo '   <p>systemd drop-in: squeezelite.service.d/cpu.conf</p>'
+pcp_row_close
+pcp_row_start odd
+echo '   <p>Running affinity</p>'
+pcp_row_mid
+if [ -n "$aff" ]; then
+  echo "   <p>$aff</p>"
+else
+  echo '   <p>n/a</p>'
+fi
+pcp_row_end
+echo '   <p>taskset mask of the squeezelite process (0,1 = both cores, 1 = core 1 only)</p>'
+pcp_row_close
+pcp_buttons_row '<button type="submit" name="action" value="cpu_pin_on">Pin to core 1</button> <button type="submit" name="action" value="cpu_pin_off">Off (all cores)</button>'
+pcp_table_end
+echo '</form>'
 
 pcp_page_end "$PLAYER_NAME" "$status"
 exit 0

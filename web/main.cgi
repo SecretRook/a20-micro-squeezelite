@@ -10,6 +10,9 @@ did_action=""
 if [ -n "$FRM_action" ]; then
   case "$FRM_action" in
     lms_play)  pcp_lms_query play   '' >/dev/null 2>&1; did_action=1 ;;
+    lms_random)
+      # pCP controls bar "Random": play random tracks.
+      pcp_lms_query randomplay '"tracks"' >/dev/null 2>&1; did_action=1 ;;
     lms_pause) pcp_lms_query pause  '' >/dev/null 2>&1; did_action=1 ;;
     lms_stop)  pcp_lms_query stop   '' >/dev/null 2>&1; did_action=1 ;;
     lms_prev)  pcp_lms_query button '"jump_rew"' >/dev/null 2>&1; did_action=1 ;;
@@ -42,6 +45,38 @@ if [ -n "$FRM_action" ]; then
       fi
       pcp_redirect "/cgi-bin/main.cgi?expanded=1"
       ;;
+    ntp_on)
+      systemctl enable --now chrony >/dev/null 2>&1
+      did_action=1 ;;
+    ntp_off)
+      systemctl disable --now chrony >/dev/null 2>&1
+      did_action=1 ;;
+    time_save)
+      pcp_time_apply "$FRM_tzone" "$FRM_ntpservers"
+      did_action=1 ;;
+    samba_on)
+      # Share the music card over SMB (guest RW). Name from the config or
+      # hostname. smb.conf is always (re)written so a foreign config cannot
+      # block the start.
+      name=$(pcp_sanitize_smb_name "$SMB_NAME")
+      pcp_smb_conf_write "$name"
+      systemctl enable --now smbd.service nmbd.service >/dev/null 2>&1
+      did_action=1 ;;
+    samba_off)
+      # Stop sharing and disable at boot (smb.conf is kept).
+      systemctl disable --now smbd.service nmbd.service >/dev/null 2>&1
+      did_action=1 ;;
+    samba_save)
+      # Change the SMB name; rewrites smb.conf and bounces the daemons so
+      # nmbd re-registers the new NetBIOS name (only when running).
+      name=$(pcp_sanitize_smb_name "$FRM_smbname")
+      SMB_NAME="$name"
+      pcp_write_config
+      pcp_smb_conf_write "$name"
+      if systemctl is-active --quiet smbd.service 2>/dev/null; then
+        systemctl restart smbd.service nmbd.service >/dev/null 2>&1
+      fi
+      did_action=1 ;;
     *)
       if pcp_do_system_actions; then
         pcp_redirect "/cgi-bin/main.cgi"
@@ -64,12 +99,33 @@ lms_volume=$(pcp_get_lms_volume)
 lms_muting=$(pcp_get_lms_muting)
 [ "$lms_muting" = "1" ] && lms_volume="$lms_volume (muted)"
 
+# pCP puts the LMS controls toolbar above the banner on the Main Page.
+PCP_CONTROLS=yes
 pcp_page_start "Main Page" main
 expanded=""
 [ "$FRM_expanded" = "1" ] && expanded='<p style="color:#008800;">Root filesystem expanded to fill the SD card.</p>'
 echo "$expanded"
 
-pcp_table_top "Player Information"
+# Local Lyrion Music Server lives on its own tab (lms.cgi), like pCP.
+lms_conn=$(pcp_get_lms_connection)
+
+echo '<form method="post" action="/cgi-bin/main.cgi">'
+pcp_table_top "Main player functions"
+# Indicator rows in the pCP style: tick/cross in the narrow cell, text right.
+pcp_row_start even
+echo "   <p style=\"text-align:center;\">$(pcp_status_html "$status")</p>"
+pcp_row_mid
+echo "   <p>Squeezelite is $status</p>"
+pcp_row_end
+echo '   <p>systemd service: squeezelite</p>'
+pcp_row_close
+pcp_row_start odd
+echo '   <p>LAN LMS server</p>'
+pcp_row_mid
+echo "   <p><a href=\"http://$SERVER_IP:9000/\" target=\"_blank\">$SERVER_IP</a> - $lms_conn</p>"
+pcp_row_end
+echo '   <p>the player uses this server; local server lives on the Lyrion tab</p>'
+pcp_row_close
 pcp_row_start even
 echo '   <p>Player name</p>'
 pcp_row_mid
@@ -78,21 +134,7 @@ pcp_row_end
 echo '   <p>Name sent to LMS (-n)</p>'
 pcp_row_close
 pcp_row_start odd
-echo '   <p>LMS server</p>'
-pcp_row_mid
-echo "   <p><a href=\"http://$SERVER_IP:9000/\" target=\"_blank\">$SERVER_IP</a></p>"
-pcp_row_end
-echo "   <p>Web UI $(pcp_status_html "$lms_st") - click IP to open</p>"
-pcp_row_close
-pcp_row_start even
-echo '   <p>Player status</p>'
-pcp_row_mid
-echo "   <p>$(pcp_status_html "$status")</p>"
-pcp_row_end
-echo '   <p>systemd service: squeezelite</p>'
-pcp_row_close
-pcp_row_start odd
-echo '   <p>LMS mode / track</p>'
+echo '   <p>Now playing</p>'
 pcp_row_mid
 echo "   <p>$lms_mode &nbsp;/&nbsp; $lms_title</p>"
 pcp_row_end
@@ -105,6 +147,7 @@ echo "   <p>$lms_volume</p>"
 pcp_row_end
 echo '   <p>LMS player volume (0-100)</p>'
 pcp_row_close
+pcp_buttons_row '<button type="submit" name="action" value="vol_dn">- 5</button> <input class="large13" type="text" name="volume" value="" size="4" maxlength="3" placeholder="0-100"> <button type="submit" name="action" value="vol_set">Set</button> <button type="submit" name="action" value="vol_up">+ 5</button>'
 pcp_row_start odd
 echo '   <p>Output device</p>'
 pcp_row_mid
@@ -113,26 +156,23 @@ pcp_row_end
 echo '   <p>ALSA device (-o)</p>'
 pcp_row_close
 pcp_table_end
-
-echo '<form method="post" action="/cgi-bin/main.cgi">'
-pcp_table_top "Player Control"
-pcp_row_start even
-echo '   <p>Transport</p>'
-pcp_row_mid
-echo '   <p></p>'
-pcp_row_close
-pcp_buttons_row '<button type="submit" name="action" value="lms_prev">|&lt;&lt; Prev</button> <button type="submit" name="action" value="lms_play">Play</button> <button type="submit" name="action" value="lms_pause">Pause</button> <button type="submit" name="action" value="lms_stop">Stop</button> <button type="submit" name="action" value="lms_next">Next &gt;&gt;|</button>'
-pcp_row_start odd
-echo '   <p>Volume</p>'
-pcp_row_mid
-echo '   <p></p>'
-pcp_row_close
-pcp_buttons_row '<button type="submit" name="action" value="vol_dn">- 5</button> <input class="large13" type="text" name="volume" value="" size="4" maxlength="3" placeholder="0-100"> <button type="submit" name="action" value="vol_set">Set</button> <button type="submit" name="action" value="vol_up">+ 5</button> <button type="submit" name="action" value="lms_mute">Mute</button> <button type="submit" name="action" value="lms_unmute">Unmute</button>'
-pcp_table_end
 echo '</form>'
 
 echo '<form method="post" action="/cgi-bin/main.cgi">'
-pcp_table_top "System"
+pcp_table_top "Additional functions"
+pcp_buttons_row '<button type="submit" name="action" value="restart">Restart player</button> <button type="submit" name="action" value="reboot">Reboot</button> <button type="submit" name="action" value="shutdown">Shutdown</button> <button type="submit" name="action" value="expandfs">Expand rootfs</button>'
+pcp_row_start even
+echo '   <p>Config pages</p>'
+pcp_row_mid
+echo '   <p><a href="/cgi-bin/backup.cgi">Backup &amp; Restore</a> &nbsp;-&nbsp; <a href="/cgi-bin/security.cgi">UI password</a></p>'
+pcp_row_end
+echo '   <p>save/restore all settings; optional web UI login</p>'
+pcp_row_close
+pcp_table_end
+echo '</form>'
+
+# System information (info-only rows, pCP keeps version info on Main too).
+pcp_table_top "System information"
 pcp_row_start even
 echo '   <p>CPU temperature</p>'
 pcp_row_mid
@@ -162,20 +202,94 @@ pcp_row_end
 echo '   <p>root filesystem - "Expand rootfs" fills the whole card</p>'
 pcp_row_close
 pcp_row_start even
-echo '   <p>Kernel</p>'
+echo '   <p>IP / MAC</p>'
 pcp_row_mid
-echo "   <p>$(pcp_get_kernel)</p>"
+echo "   <p>$(pcp_get_ip) / $(pcp_get_mac)</p>"
 pcp_row_end
-echo "   <p>IP $(pcp_get_ip) / MAC $(pcp_get_mac)</p>"
+echo '   <p>as assigned by the network (Network Settings for static)</p>'
+pcp_row_close
+pcp_table_end
+
+# Music card SMB share (image 5): guest RW share of /media/music.
+smb_state=$(pcp_get_samba_state)
+smb_html=$(pcp_status_html "$smb_state")
+music_st=$(pcp_get_music_status)
+[ -n "$SMB_NAME" ] || SMB_NAME=$(hostname 2>/dev/null)
+echo '<form method="post" action="/cgi-bin/main.cgi">'
+pcp_table_top "Music Card Share (SMB)"
+pcp_row_start even
+echo '   <p>Share status</p>'
+pcp_row_mid
+echo "   <p>$smb_html &nbsp;- PCs reach \\\\name\\music</p>"
+pcp_row_end
+echo '   <p>guest access, no password - drag-drop MP3 folders from Windows</p>'
 pcp_row_close
 pcp_row_start odd
-echo '   <p>Squeezelite</p>'
+echo '   <p>Music card</p>'
 pcp_row_mid
-echo "   <p>$(pcp_get_squeezelite_version)</p>"
+echo "   <p>$music_st</p>"
 pcp_row_end
-echo '   <p></p>'
+echo '   <p>SD card labelled MUSIC in the full-size slot; auto-mounts on insert</p>'
 pcp_row_close
-pcp_buttons_row '<button type="submit" name="action" value="expandfs">Expand rootfs</button> <button type="submit" name="action" value="restart">Restart player</button> <button type="submit" name="action" value="reboot">Reboot</button> <button type="submit" name="action" value="shutdown">Shutdown</button>'
+pcp_row_start even
+echo '   <p>Share name</p>'
+pcp_row_mid
+echo "   <p><input class=\"large13\" type=\"text\" name=\"smbname\" value=\"$SMB_NAME\" size=\"16\" maxlength=\"15\"> <button type=\"submit\" name=\"action\" value=\"samba_save\">Save name</button></p>"
+pcp_row_end
+echo '   <p>letters/digits/dash only, max 15 chars - PCs reach \\name\music</p>'
+pcp_row_close
+# When the LMS server runs piCorePlayer, tell the user exactly how to feed
+# this card's share into that server's library.
+if [ "$(pcp_get_server_is_pcp)" = "yes" ]; then
+  board_ip=$(pcp_get_ip)
+  pcp_row_start even
+  echo '   <p>piCorePlayer server</p>'
+  pcp_row_mid
+  echo '   <p>detected</p>'
+  pcp_row_end
+  echo '   <p>to use THIS card as a server library: open the pCP web UI</p>'
+  pcp_row_close
+  pcp_row_start odd
+  echo '   <p>pCP mount settings</p>'
+  pcp_row_mid
+  echo "   <p>//$board_ip/$SMB_NAME &nbsp;-&nbsp; user: guest, no password, SMB3</p>"
+  pcp_row_end
+  echo '   <p>Network Disk Mount page; then Lyrion &gt; Media folders: add the mount path (/mnt/...) + rescan</p>'
+  pcp_row_close
+fi
+pcp_buttons_row '<button type="submit" name="action" value="samba_on">Share ON</button> <button type="submit" name="action" value="samba_off">Share OFF</button>'
+pcp_table_end
+echo '</form>'
+
+# Date & Time: timezone selector + NTP (chrony) control.
+tz_cur=$(pcp_get_timezone)
+dt_now=$(pcp_get_datetime)
+ntp_sum=$(pcp_get_ntp_summary)
+ntp_cur=$(pcp_get_ntp_servers)
+echo '<form method="post" action="/cgi-bin/main.cgi">'
+pcp_table_top "Date & Time"
+pcp_row_start even
+echo '   <p>Current time</p>'
+pcp_row_mid
+echo "   <p>$dt_now</p>"
+pcp_row_end
+echo "   <p>timezone: $tz_cur &nbsp;-&nbsp; NTP (chrony): $ntp_sum</p>"
+pcp_row_close
+pcp_row_start odd
+echo '   <p>Timezone</p>'
+pcp_row_mid
+echo "   <p><select name=\"tzone\">$(pcp_timezone_options "$tz_cur")</select></p>"
+pcp_row_end
+echo '   <p>current zone preselected - AEST/AEDT = Australia/Sydney</p>'
+pcp_row_close
+pcp_row_start even
+echo '   <p>NTP servers</p>'
+pcp_row_mid
+echo "   <p><input class=\"large13\" type=\"text\" name=\"ntpservers\" value=\"$ntp_cur\" size=\"24\" maxlength=\"200\" placeholder=\"blank = Debian pool\"></p>"
+pcp_row_end
+echo '   <p>space-separated hosts/IPs; blank = default Debian pool</p>'
+pcp_row_close
+pcp_buttons_row '<button type="submit" name="action" value="time_save">Apply date/time</button> <button type="submit" name="action" value="ntp_on">NTP ON</button> <button type="submit" name="action" value="ntp_off">NTP OFF</button>'
 pcp_table_end
 echo '</form>'
 

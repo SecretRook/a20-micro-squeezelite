@@ -1,23 +1,47 @@
 # Building the image from source
 
-The build runs on Windows (it was developed there) and is fully scripted.
-It produces `a20-micro-squeezelite.img` (~1.2 GB) in three steps.
+The build runs on Windows (it was developed there) and is scripted. It
+produces `a20-micro-squeezelite.img` (~1.2 GB) in three steps from a working
+directory that holds the inputs below.
 
-## Prerequisites
+## What is in this repo, what you supply
 
-| Tool | Used for | Where |
+The repo carries the two build scripts plus everything that is original to
+this project:
+
+- `build/build_tar.py` — rootfs overlay + patching (the big one)
+- `build/build_final.py` — splices the bootloader area and the new rootfs
+- `build/slstart.sh` — squeezelite command-line launcher (installed to `/usr/local/bin`)
+- `web/` — every web UI page + assets
+- `pcp-assets/css/` — piCorePlayer 11.1.0 stylesheets
+
+Everything else is third-party and is **not** in the repo. `build_tar.py`
+expects them under the working directory `WORK` (paths at the top of the
+script):
+
+| Input under `WORK` | What it is | Where to get it |
 |---|---|---|
-| Python 3.10+ with `pytsk3` (`pip install pytsk3`) | reading the Olimex rootfs out of the base image | pip |
-| `mke2fs.exe` (e2fsprogs 1.47.x Windows build) | creating the ext4 rootfs and unpacking the tar into it | e2fsprogs for Windows |
-| Git for Windows (`bash.exe`) | `sh -n` syntax checks of the web UI | git-scm.com |
-| Olimex base image `A20-OLinuXino-bookworm-minimal-20261125-115700.img` | the rootfs source | [Olimex wiki](https://www.olimex.com/wiki/A20-OLinuXino-MICRO) |
-| squeezelite 2.0.0 armhf binary | the player | [Ralphy's SourceForge builds](https://sourceforge.net/projects/lmsclients/files/squeezelite/) |
-| piCorePlayer 11.1.0 stylesheets (`piCorePlayer.css`, `pCP_widths.css`, `Dark.css`) | web UI look | [pCP](https://www.picoreplayer.org) |
+| `A20-OLinuXino-bookworm-minimal-20261125-115700.img` | Olimex base image (rootfs source + first 10 MiB U-Boot) | [Olimex wiki](https://www.olimex.com/wiki/A20-OLinuXino-MICRO) |
+| `squeezelite/extract/squeezelite` | squeezelite 2.0.0-1612 armhf binary | [Ralphy's SourceForge builds](https://sourceforge.net/projects/lmsclients/files/squeezelite/) |
+| `slstart.sh` | copy of `build/slstart.sh` | this repo |
+| `web/`, `pcp-assets/` | copy of the repo directories | this repo |
+| `lms_extract/data.tar` | Lyrion Media Server 9.1.1 armhf `.deb` unpacked `data.tar` (the script keeps only what LMS needs: the armhf arch tree + pure-perl `CPAN/` modules, drops docs/other CPU archs) | [Lyrion downloads](https://lyrion.org/downloads/) |
+| `lms_perl/` | perl XS runtime libs copied out of the same LMS `.deb` (207 files) | same `.deb` |
+| `lms_unit_patched.service` | `lyrionmusicserver.service` from the `.deb` with `User=` changed to the service user (the script LF-normalizes it, forces `User=squeezeboxserver` and injects the `wait-clock.sh` `ExecStartPre`) | same `.deb` |
+| `img5_files/` | Samba + SD/exFAT + CIFS files staged file-wise from Debian 12 **armhf** debs: `samba`, `samba-libs`, `samba-common-bin` (only what is needed), `libtalloc2`, `libtevent0`, `libtdb1`, `libldb2`, `libwbclient0`, `libavahi-client3`, `libavahi-common3`, `dosfstools`, `exfat-fuse`, `libfuse2`, `cifs-utils`, `libcap-ng0` | deb.debian.org (bookworm armhf) |
+| `pcp-assets/css/` | piCorePlayer 11.1.0 stylesheets | [pCP](https://www.picoreplayer.org) |
 
-Paths are set at the top of `build/build_tar.py` (`WORK`, `IMG`, `SQ`,
-`PCP_ASSETS`, `WEB`) — adjust them to where you put the files.
+Tools: Python 3.10+ with `pytsk3` (`pip install pytsk3`), `mke2fs.exe`
+(e2fsprogs 1.47.x Windows build), Git for Windows (`bash.exe`) for `sh -n`
+syntax checks.
 
-## Step 1 — build the rootfs overlay
+> `img5_files` is staged with paths like `lib/...` and `sbin/...`;
+> `build_tar.py` remaps those to `usr/lib` and `usr/sbin` (the base image is
+> usrmerged with `/lib` and `/sbin` as symlinks) and creates the 4 SONAME
+> symlinks the file-wise staging loses (`libldb.so.2`, `libwbclient.so.0`,
+> `libavahi-client.so.3`, `libavahi-common.so.3`).
+
+## Step 1 — build the rootfs tar
 
 ```
 python build/build_tar.py
@@ -27,31 +51,44 @@ What it does:
 
 1. Opens the Olimex base image with pytsk3 and **walks the entire rootfs**
    into a tar archive.
-2. Applies patches:
+2. Patches base files:
    - `/etc/shadow` — root password hash (default `a20micro`)
    - `/etc/ssh/sshd_config` — `PermitRootLogin yes`, `PasswordAuthentication yes`
    - `/etc/modules` — force-loads `sun4i-codec` (the analog codec)
-   - `/etc/fstab` — points root at `/dev/mmcblk0p1` (the Olimex image's UUID
-     vanishes when mke2fs makes the new rootfs; without this, root mounts
-     read-only and every config save silently fails)
+   - `/etc/fstab` — root points at `/dev/mmcblk0p1`; adds the music card
+     entry `LABEL=MUSIC /media/music auto nofail,x-systemd.device-timeout=15s,uid=0,gid=0`
    - `/boot/uEnv.txt` — `boot_config=config-4614`. **This is the important
      one**: the A20-MICRO has no detection EEPROM, so U-Boot falls back to the
      LIME FIT configuration, whose device-tree has the analog codec *disabled*
      — no sound card at all. Forcing the MICRO config fixes audio.
-3. Adds the overlay: web UI (`/var/www/squeezelite/...`), systemd units
-   (`squeezelite.service`, `squeezelite-web.service`, `ipshow.service`),
-   `slstart.sh`, `slupdate.sh`, `ipissue.sh`, and the version stamp
-   `/etc/a20-image-version`.
-4. Writes `rootfs.tar.gz` (~282 MB).
+3. Adds the overlay:
+   - web UI under `/var/www/squeezelite/` (all pages in `web/`, including
+     `lms.cgi`, `backup.cgi`, `security.cgi`, `login.cgi`), stylesheets,
+     header image, Lyrion logo
+   - systemd units: `squeezelite.service`, `squeezelite-web.service`,
+     `ipshow.service`, `lyrionmusicserver.service`, `lms-setup.service`
+   - helpers: `slstart.sh`, `slupdate.sh`, `ipissue.sh`, `wait-clock.sh`,
+     `lms-setup.sh`, `music-card-mount.sh`
+   - udev rule `95-music-card.rules` (mount/unmount on card insert/remove),
+     tmpfiles entry for `/run/samba`, `/etc/default/squeezelite`,
+     `/etc/default/lyrionmusicserver`
+   - version stamp `/etc/a20-image-version` (shown on the About page)
+4. Merges Lyrion Media Server (`lms_extract/data.tar` + `lms_perl`) and the
+   Samba/exFAT/CIFS files (`img5_files`), creates runtime directories and
+   enablement symlinks.
+5. Writes `rootfs.tar.gz` (~319 MB).
 
 ## Step 2 — create the ext4 filesystem
 
 ```
-mke2fs.exe -F -t ext4 -b 4096 -d rootfs.tar.gz -L rootfs rootfs.img 290304
+python -c "open('rootfs.img','wb').truncate(1189085184)"
+mke2fs.exe -F -t ext4 -b 4096 -d rootfs.tar.gz -L rootfs rootfs.img
 ```
 
-290304 × 4 KiB blocks = 1,188,957,184 bytes. `-d` unpacks the tar directly
-into the fresh filesystem — no loop mounts, no Linux required.
+290304 × 4 KiB blocks = 1,189,085,184 bytes. `-d` unpacks the tar directly
+into the fresh filesystem — no loop mounts, no Linux required. (Pre-creating
+the file avoids mke2fs asking about an existing image; the
+`ext2fs_check_if_mount` warning about a missing mtab is harmless.)
 
 ## Step 3 — splice the bootloader
 
@@ -67,15 +104,15 @@ producing `a20-micro-squeezelite.img` (1,199,570,944 bytes).
 ## Step 4 — write it to a card
 
 - balenaEtcher, or Rufus in DD image mode (any card ≥ 2 GB).
-- From the build PC, elevated PowerShell: `flash_d5.ps1` (targets the USB
-  SD/MMC reader, diskpart clean → raw write → SHA verify) and `verify_h.ps1`.
+- From Windows, elevated PowerShell: `flash_d5.ps1` (targets the USB SD/MMC
+  reader: diskpart clean → raw write → SHA verify) and `verify_h.ps1`. These
+  are not in the repo; any raw-image writer works.
 
 ## After flashing (optional)
 
-Grow the rootfs to fill the card (over SSH as root):
+Grow the rootfs to fill the card: **Expand rootfs** on the web UI Main page,
+or over SSH as root:
 
 ```
 echo ", +" | sfdisk -N1 -f /dev/mmcblk0 && resize2fs /dev/mmcblk0p1
 ```
-
-or press **Expand rootfs** on the web UI Main page.

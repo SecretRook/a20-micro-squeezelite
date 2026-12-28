@@ -18,9 +18,23 @@ AMIXER="${AMIXER:-amixer}"
 # ----------------------------------------------------------------- form input
 
 pcp_urldecode() {
-  # URL-decode an argument: '+' -> space, %XX -> byte. busybox-safe.
-  s="$1"
-  printf '%b' "$(printf '%s' "$s" | sed 's/+/ /g; s/%\([0-9A-Fa-f][0-9A-Fa-f]\)/\\x\1/g')"
+  # URL-decode an argument: '+' -> space, %XX -> byte.
+  # awk does the byte output: /bin/sh is dash on this image and dash's
+  # printf %b has no \xHH escape (only octal), which broke %XX decoding
+  # (found live 2026-12-28: restore + login 'next' fell through).
+  printf '%s' "$1" | awk '{
+    gsub(/\+/, " ");
+    while (match($0, /%[0-9A-Fa-f][0-9A-Fa-f]/)) {
+      printf "%s", substr($0, 1, RSTART - 1);
+      hex = substr($0, RSTART + 1, 2);
+      $0 = substr($0, RSTART + 3);
+      n = 0;
+      for (i = 1; i <= 2; i++)
+        n = n * 16 + index("0123456789abcdef", tolower(substr(hex, i, 1))) - 1;
+      printf "%c", n;
+    }
+    printf "%s", $0;
+  }'
 }
 
 pcp_parse_query() {
@@ -36,8 +50,10 @@ pcp_parse_query() {
       *[!A-Za-z0-9_]*) continue ;;
     esac
     [ -n "$key" ] || continue
-    dkey=$(pcp_urldecode "$key")
-    dval=$(pcp_urldecode "$val")
+    dkey="$key"
+    case "$dkey" in *%*|*+*) dkey=$(pcp_urldecode "$dkey") ;; esac
+    dval="$val"
+    case "$dval" in *%*|*+*) dval=$(pcp_urldecode "$dval") ;; esac
     case "$dkey" in
       *[!A-Za-z0-9_]*) continue ;;
     esac
@@ -57,6 +73,21 @@ pcp_parse_form() {
   FRM_netmask=""
   FRM_gateway=""
   FRM_dns=""
+  FRM_netmode=""
+  FRM_ssid=""
+  FRM_psk=""
+  FRM_smbname=""
+  FRM_tzone=""
+  FRM_ntpservers=""
+  FRM_close=""
+  FRM_buffers=""
+  FRM_next=""
+  FRM_user=""
+  FRM_pw=""
+  FRM_pw2=""
+  FRM_pick=""
+  FRM_backup_data=""
+  FRM_msg=""
   if [ "$REQUEST_METHOD" = "POST" ] && [ -n "$CONTENT_LENGTH" ]; then
     body=$(head -c "$CONTENT_LENGTH" 2>/dev/null)
     pcp_parse_query "$body"
@@ -104,7 +135,10 @@ pcp_navigation() {
   <td>
    <p>
 NAVSTART
-  for item in main squeezelite tweaks network diagnostics about; do
+  # Order mirrors pCP 11 nav (Main/Squeezelite/Wifi/Tweaks/Drives/Lyrion/About):
+  # Network takes the Wifi slot, Diagnostics takes the Drives slot. pCP keeps
+  # the Lyrion tab centred with the Lyrion logo image before the label.
+  for item in main squeezelite network tweaks diagnostics lms about; do
     if [ "$item" = "$active" ]; then
       cls="nav6a"
     else
@@ -113,9 +147,10 @@ NAVSTART
     case "$item" in
       main)        echo "<a class=\"$cls\" href=\"/cgi-bin/main.cgi\">Main Page</a>" ;;
       squeezelite) echo "<a class=\"$cls\" href=\"/cgi-bin/squeezelite.cgi\">Squeezelite Settings</a>" ;;
-      tweaks)      echo "<a class=\"$cls\" href=\"/cgi-bin/tweaks.cgi\">Tweaks</a>" ;;
       network)     echo "<a class=\"$cls\" href=\"/cgi-bin/network.cgi\">Network Settings</a>" ;;
+      tweaks)      echo "<a class=\"$cls\" href=\"/cgi-bin/tweaks.cgi\">Tweaks</a>" ;;
       diagnostics) echo "<a class=\"$cls\" href=\"/cgi-bin/diagnostics.cgi\">Diagnostics</a>" ;;
+      lms)         echo "<a style=\"text-align:center;\" class=\"$cls\" href=\"/cgi-bin/lms.cgi\"><img style=\"width:20px;height:20px;vertical-align:middle;\" src=\"/images/lyrion.png\" alt=\"Lyrion\">Lyrion</a>" ;;
       about)       echo "<a class=\"$cls\" href=\"/cgi-bin/about.cgi\">About</a>" ;;
     esac
   done
@@ -128,8 +163,9 @@ NAVEND
 }
 
 pcp_footer() {
+  # pCP-format black footer bar: NAME | product | linux (arch) | Squeezelite v
+  # | LMS state | timestamp.
   name="$1"
-  status="$2"
   lms="$3"
   lmsip="$4"
   seg=""
@@ -140,10 +176,13 @@ pcp_footer() {
       seg=" &nbsp;|&nbsp; LMS ${lmsip:-}: <b style=\"color:#ff5050;\">unreachable</b>"
     fi
   fi
+  slv=$(pcp_get_squeezelite_version 2>/dev/null)
+  [ -n "$slv" ] || slv="-"
+  ts=$(date '+%Y-%m-%d %H:%M %Z' 2>/dev/null)
   cat <<FOOTER
 <table class="bgblack">
  <tr>
-  <td><p class="footer">$name &nbsp;|&nbsp; status: $status$seg &nbsp;|&nbsp; A20 MICRO Squeezelite</p></td>
+  <td><p class="footer">$name &nbsp;|&nbsp; A20 MICRO Squeezelite &nbsp;|&nbsp; linux $(uname -r) ($(uname -m)) &nbsp;|&nbsp; Squeezelite v$slv$seg &nbsp;|&nbsp; $ts</p></td>
  </tr>
 </table>
 </body>
@@ -151,9 +190,42 @@ pcp_footer() {
 FOOTER
 }
 
+pcp_controls() {
+  # pCP-style LMS controls toolbar (pcp-lms-functions pcp_controls) rendered
+  # as a plain form so it works without JavaScript. Same ctrlbutton classes.
+  cat <<'CTRLTOP'
+<table class="lmscontrols">
+ <tr>
+  <td>
+   <p>
+    <form method="post" action="/cgi-bin/main.cgi" style="display:inline;">
+CTRLTOP
+  cat <<'CTRL'
+     <button class="ctrlbutton" type="submit" name="action" value="lms_random">Random</button>
+     <button class="ctrlbutton" type="submit" name="action" value="vol_up">Volume Up &#9650;</button>
+     <button class="ctrlbutton" type="submit" name="action" value="vol_dn">Volume Down &#9660;</button>
+     <button class="ctrlbutton" type="submit" name="action" value="lms_prev">&#9664;&#9664; Previous Track</button>
+     <button class="ctrlbutton" type="submit" name="action" value="lms_next">Next Track &#9654;&#9654;</button>
+     <button class="ctrlbutton" type="submit" name="action" value="lms_play">Play &#9654;</button>
+     <button class="ctrlbutton" type="submit" name="action" value="lms_stop">Stop &#9632;</button>
+     <button class="ctrlbutton" type="submit" name="action" value="lms_mute">Mute</button>
+     <button class="ctrlbutton" type="submit" name="action" value="lms_unmute">Unmute</button>
+CTRL
+  cat <<'CTRLBOT'
+    </form>
+   </p>
+  </td>
+ </tr>
+</table>
+CTRLBOT
+}
+
 pcp_page_start() {
   # pcp_page_start <title> <nav-active>
+  # PCP_CONTROLS=yes -> emit the LMS controls toolbar above the banner,
+  # exactly where pCP puts it on the Main Page.
   pcp_html_head "$1"
+  [ "$PCP_CONTROLS" = "yes" ] && pcp_controls
   pcp_banner
   pcp_navigation "$2"
 }
@@ -238,6 +310,9 @@ pcp_load_config() {
   SL_MAXRATE=$(pcp_clean_value "${SL_MAXRATE:-}")
   SL_CODECS=$(pcp_clean_value "${SL_CODECS:-}")
   SL_LOGLEVEL=$(pcp_clean_value "${SL_LOGLEVEL:-}")
+  SL_CLOSE=$(pcp_clean_value "${SL_CLOSE:-}")
+  SL_BUFFERS=$(pcp_clean_value "${SL_BUFFERS:-}")
+  SMB_NAME=$(pcp_clean_value "${SMB_NAME:-}")
 }
 
 pcp_compose_extra_args() {
@@ -254,6 +329,12 @@ pcp_compose_extra_args() {
   fi
   if [ -n "$SL_LOGLEVEL" ]; then
     args="$args -d all=$SL_LOGLEVEL"
+  fi
+  if [ -n "$SL_CLOSE" ]; then
+    args="$args -C $SL_CLOSE"
+  fi
+  if [ -n "$SL_BUFFERS" ]; then
+    args="$args -b $SL_BUFFERS"
   fi
   EXTRA_ARGS="$args"
 }
@@ -281,6 +362,11 @@ ALSA_PERIOD="$ALSA_PERIOD"
 SL_MAXRATE="$SL_MAXRATE"
 SL_CODECS="$SL_CODECS"
 SL_LOGLEVEL="$SL_LOGLEVEL"
+SL_CLOSE="$SL_CLOSE"
+SL_BUFFERS="$SL_BUFFERS"
+
+# Samba share name for the music card (Main page "Music Card Share")
+SMB_NAME="$SMB_NAME"
 CFGEOF
 }
 
@@ -314,6 +400,220 @@ pcp_get_lms_status() {
   [ -n "$resp" ] && echo "reachable" || echo "unreachable"
 }
 
+pcp_get_server_is_pcp() {
+  # piCorePlayer serves its admin UI on port 80. Detect it so the SMB
+  # fieldset can show the exact mount route for this kind of LMS server.
+  # pCP 7+ "/" is a meta-refresh page titled "pCP - Page Redirection" with NO
+  # "piCorePlayer" text on it, so a bare grep of / says "no" for real pCP
+  # (verified live: 10.1.1.30 IS pCP 11). Follow the meta-refresh once and
+  # grep the real page (about.cgi/main.cgi) for the marker.
+  resp=$("$WGET" -q --timeout=3 --tries=1 -O- "http://${SERVER_IP}/" 2>/dev/null | head -c 4000)
+  case "$resp" in
+    *[Pp]i[Cc]ore[Pp]layer*) echo "yes"; return ;;
+  esac
+  case "$resp" in
+    *"PCP - Page Redirection"*|*"pCP - Page Redirection"*) : ;;
+    *) echo "no"; return ;;
+  esac
+  next=$(printf '%s' "$resp" | sed -n 's/.*url=\([^">]*\).*/\1/p' | head -n 1)
+  case "$next" in
+    http://*|https://*) tgt="$next" ;;
+    /*)                 tgt="http://${SERVER_IP}${next}" ;;
+    "")                 tgt="http://${SERVER_IP}/cgi-bin/main.cgi" ;;
+    *)                  tgt="http://${SERVER_IP}/${next}" ;;
+  esac
+  resp=$("$WGET" -q --timeout=3 --tries=1 -O- "$tgt" 2>/dev/null | head -c 4000)
+  case "$resp" in
+    *[Pp]i[Cc]ore[Pp]layer*) echo "yes" ;;
+    *) echo "no" ;;
+  esac
+}
+
+pcp_get_lms_service_state() {
+  # Local Lyrion Music Server systemd unit (image 5). Returns the unit's
+  # active state; "absent" when the unit is not installed (pre-image-5).
+  if [ ! -e /etc/systemd/system/lyrionmusicserver.service ]; then
+    echo "absent"
+    return
+  fi
+  st=$(systemctl is-active lyrionmusicserver.service 2>/dev/null)
+  [ -n "$st" ] || st=unknown
+  echo "$st"
+}
+
+pcp_get_lms_boot_state() {
+  # Local LMS start-at-boot state; "absent" when the unit is not installed.
+  if [ ! -e /etc/systemd/system/lyrionmusicserver.service ]; then
+    echo "absent"
+    return
+  fi
+  st=$(systemctl is-enabled lyrionmusicserver.service 2>/dev/null)
+  [ -n "$st" ] || st=unknown
+  echo "$st"
+}
+
+pcp_get_lms_connection() {
+  # Player <-> LAN LMS server TCP 3483 state (squeezelite's control link).
+  # "connected to <server-ip>" or "not connected".
+  peer=$(netstat -tnp 2>/dev/null \
+         | awk '/:3483[[:space:]]/ && /ESTABLISHED/ { print $5; exit }' \
+         | sed 's/:3483$//')
+  if [ -n "$peer" ]; then
+    echo "connected to $peer"
+  else
+    echo "not connected"
+  fi
+}
+
+pcp_get_lms_version() {
+  # LOCAL Lyrion Music Server version via its own JSON-RPC (127.0.0.1).
+  # Empty when the local server is off.
+  v=$(pcp_json_val "$(pcp_lms_query version '"?"' 127.0.0.1)" _version)
+  [ -n "$v" ] && echo "$v"
+}
+
+# ------------------------------------------------------------------ samba share
+
+pcp_sanitize_smb_name() {
+  # NetBIOS-safe share/server name: [A-Za-z0-9-] only, max 15 chars.
+  # Falls back to the system hostname when the input is empty.
+  n=$(printf '%s' "$1" | tr -cs 'A-Za-z0-9-' '-' | sed 's/^-*//; s/-*$//')
+  [ -n "$n" ] || n=$(hostname 2>/dev/null)
+  [ -n "$n" ] || n="A20-Micro"
+  printf '%s' "$n" | cut -c 1-15
+}
+
+pcp_smb_conf_write() {
+  # Write /etc/samba/smb.conf: guest-only RW share of the music card.
+  # $1 = netbios name (already sanitized). Config proven live 2026-12-27.
+  name="$1"
+  mkdir -p /etc/samba /var/lib/samba/private /var/cache/samba \
+           /var/log/samba /run/samba /var/spool/samba
+  cat > /etc/samba/smb.conf <<SMBCFG
+[global]
+   workgroup = WORKGROUP
+   server string = A20 MICRO Squeezelite
+   netbios name = $name
+   map to guest = Bad User
+   log file = /var/log/samba/log.%m
+   max log size = 1000
+   load printers = no
+   printing = bsd
+   printcap name = /dev/null
+   disable spoolss = yes
+
+[music]
+   comment = Music library card
+   path = /media/music
+   browseable = yes
+   writable = yes
+   guest ok = yes
+   guest only = yes
+   force user = root
+   force group = root
+   create mask = 0666
+   directory mask = 0777
+SMBCFG
+}
+
+pcp_get_samba_state() {
+  # smbd service state; "absent" when the binaries are not installed.
+  if [ ! -e /usr/sbin/smbd ]; then
+    echo "absent"
+    return
+  fi
+  st=$(systemctl is-active smbd.service 2>/dev/null)
+  [ -n "$st" ] || st=unknown
+  echo "$st"
+}
+
+pcp_get_music_status() {
+  # Music library card state at /media/music: "no card" or size/free.
+  if mountpoint -q /media/music 2>/dev/null; then
+    df -h /media/music 2>/dev/null | tail -1 | awk '{print $2" total, "$4" free"}'
+  else
+    echo "no card"
+  fi
+}
+
+# ------------------------------------------------------------------ date & time
+
+pcp_get_datetime() {
+  date '+%a %Y-%m-%d %H:%M:%S %Z' 2>/dev/null || date
+}
+
+pcp_get_timezone() {
+  z=$(timedatectl show -p Timezone --value 2>/dev/null)
+  [ -n "$z" ] || z=$(readlink /etc/localtime 2>/dev/null | sed 's|.*/zoneinfo/||')
+  [ -n "$z" ] || z=$(cat /etc/timezone 2>/dev/null)
+  [ -n "$z" ] || z=unknown
+  echo "$z"
+}
+
+pcp_get_ntp_summary() {
+  # chrony is the NTP client on this image (no systemd-timesyncd installed).
+  ac=$(systemctl is-active chrony 2>/dev/null);   [ -n "$ac" ] || ac=absent
+  en=$(systemctl is-enabled chrony 2>/dev/null);  [ -n "$en" ] || en=unknown
+  sync=$(timedatectl 2>/dev/null | sed -n 's/^System clock synchronized: //p')
+  [ -n "$sync" ] || sync=unknown
+  echo "$ac, start at boot: $en, clock synchronized: $sync"
+}
+
+pcp_get_ntp_servers() {
+  # Current chrony sources as one space-separated string (for the form field).
+  awk '/^(pool|server)[[:space:]]/ { print $2 }' /etc/chrony/chrony.conf 2>/dev/null \
+    | tr '\n' ' ' | sed 's/ $//'
+}
+
+pcp_timezone_options() {
+  # Curated <option> list (keeps the dropdown readable); current zone selected.
+  cur="$1"
+  opts=""
+  for z in Australia/Sydney Australia/Melbourne Australia/Brisbane \
+           Australia/Adelaide Australia/Perth Australia/Darwin Australia/Hobart \
+           Pacific/Auckland Asia/Singapore Asia/Tokyo Asia/Kolkata Asia/Dubai \
+           Europe/London Europe/Paris Europe/Berlin Europe/Moscow \
+           US/Eastern US/Central US/Mountain US/Pacific UTC; do
+    if [ "$z" = "$cur" ]; then sel=" selected"; else sel=""; fi
+    opts="$opts<option value=\"$z\"$sel>$z</option>"
+  done
+  printf '%s' "$opts"
+}
+
+pcp_time_apply() {
+  # pcp_time_apply <timezone> <ntp-servers>
+  # Timezone: strict whitelist (letters/digits/_ + / - no dots -> no ".."),
+  # must exist under /usr/share/zoneinfo. Servers: blank = Debian pool default.
+  tz="$1"
+  case "$tz" in
+    ''|/*|*[!A-Za-z0-9_+/-]*) tz="" ;;
+  esac
+  if [ -n "$tz" ] && [ -f "/usr/share/zoneinfo/$tz" ]; then
+    timedatectl set-timezone "$tz" >/dev/null 2>&1
+    printf '%s\n' "$tz" > /etc/timezone 2>/dev/null
+  fi
+  srv=""
+  for h in $2; do
+    case "$h" in
+      *[*]*|[!A-Za-z0-9._-]*) ;;              # drop anything not a plain host/IP
+      *) srv="$srv $h" ;;
+    esac
+  done
+  srv=$(printf '%s' "$srv" | sed 's/^ //')
+  if [ -f /etc/chrony/chrony.conf ]; then
+    tmp=/etc/chrony/chrony.conf.a20tmp
+    {
+      grep -vE '^(pool|server)[[:space:]]' /etc/chrony/chrony.conf 2>/dev/null
+      if [ -n "$srv" ]; then
+        for h in $srv; do echo "server $h iburst"; done
+      else
+        echo 'pool 2.debian.pool.ntp.org iburst'
+      fi
+    } > "$tmp" && cat "$tmp" > /etc/chrony/chrony.conf && rm -f "$tmp"
+    systemctl restart chrony >/dev/null 2>&1
+  fi
+}
+
 # ------------------------------------------------------------------ LMS JSON-RPC
 
 pcp_json_escape() {
@@ -321,12 +621,14 @@ pcp_json_escape() {
 }
 
 pcp_lms_query() {
-  # pcp_lms_query <command> [params-fragment]
+  # pcp_lms_query <command> [params-fragment] [server-ip]
   # The fragment is raw JSON for the params array, e.g. '"volume","?"'.
+  # Optional 3rd arg targets another LMS (default: the LAN server).
   cmd="$1"
   frag="$2"
+  qip="${3:-$SERVER_IP}"
   body="{\"id\":1,\"method\":\"slim.request\",\"params\":[\"$(pcp_json_escape "$PLAYER_NAME")\",[\"$cmd\"${frag:+,$frag}]]}"
-  "$WGET" -q --timeout=3 --tries=1 -O- --post-data="$body" "http://${SERVER_IP}:9000/jsonrpc.js" 2>/dev/null
+  "$WGET" -q --timeout=3 --tries=1 -O- --post-data="$body" "http://${qip}:9000/jsonrpc.js" 2>/dev/null
 }
 
 pcp_json_val() {
@@ -449,6 +751,18 @@ pcp_list_devices() {
   pcp_list_devices_full | sed 's/\t.*//'
 }
 
+pcp_list_mixer_controls() {
+  # Control names from `squeezelite -L` (the ones -V/-U accept), one per line.
+  "$SQ_BIN" -L 2>/dev/null | awk '
+    /Volume controls:/ { sec = 1; next }
+    /^[A-Za-z][A-Za-z ]*:/ { sec = 0 }
+    sec == 1 && NF {
+      line = $0
+      sub(/^[[:space:]]+/, "", line)
+      print line
+    }'
+}
+
 pcp_device_options() {
   # <option> list; select OUTPUT_DEVICE if present; fall back to "default"
   opts=""
@@ -503,3 +817,328 @@ pcp_redirect() {
 HTMLEOF
   exit 0
 }
+
+# ------------------------------------------------------------ backup / restore
+# Config backup archive layout (fixed member names -> whitelisted restore):
+#   backup.info, etc/default/squeezelite, etc/samba/smb.conf, etc/timezone,
+#   etc/chrony/chrony.conf, etc/a20-ui-auth,
+#   etc/systemd/system/squeezelite.service.d/*.conf (CPU pinning),
+#   etc/NetworkManager/system-connections/*.nmconnection,
+#   var/lib/squeezeboxserver/prefs/server.prefs
+# A20_SYSROOT lets the preview harness / tests run against a fake root.
+
+BACKUP_FILES="etc/default/squeezelite etc/samba/smb.conf etc/timezone etc/chrony/chrony.conf etc/a20-ui-auth var/lib/squeezeboxserver/prefs/server.prefs"
+
+pcp_backup_list() {
+  # relative member names that exist under SYSROOT (one per line)
+  root="${A20_SYSROOT:-}"
+  for rel in $BACKUP_FILES; do
+    [ -f "$root/$rel" ] && echo "$rel"
+  done
+  for f in "$root"/etc/systemd/system/squeezelite.service.d/*.conf; do
+    [ -f "$f" ] || continue
+    echo "etc/systemd/system/squeezelite.service.d/${f##*/}"
+  done
+  for f in "$root"/etc/NetworkManager/system-connections/*; do
+    [ -f "$f" ] || continue
+    echo "etc/NetworkManager/system-connections/${f##*/}"
+  done
+}
+
+pcp_backup_create() {
+  # pcp_backup_create <staging-dir> <out.tar.gz>
+  # Copies the existing config members into the staging dir and tars them up.
+  root="${A20_SYSROOT:-}"
+  stage="$1"
+  out="$2"
+  rm -rf "$stage"
+  mkdir -p "$stage" || return 1
+  pcp_backup_list | while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    mkdir -p "$stage/$(dirname "$rel")" || exit 1
+    cp -p "$root/$rel" "$stage/$rel" || exit 1
+  done || return 1
+  {
+    echo "A20 MICRO Squeezelite config backup"
+    echo "created: $(date '+%Y-%m-%d %H:%M:%S %Z' 2>/dev/null)"
+    echo "hostname: $(hostname 2>/dev/null)"
+    echo "image: $(head -n 1 "$VERSION_FILE" 2>/dev/null)"
+  } > "$stage/backup.info"
+  set -- backup.info
+  [ -d "$stage/etc" ] && set -- "$@" etc
+  [ -d "$stage/var" ] && set -- "$@" var
+  tar -czf "$out" -C "$stage" "$@" 2>/dev/null || return 1
+  return 0
+}
+
+pcp_backup_member_ok() {
+  # Whitelist check for one archive member name (exact paths only).
+  case "$1" in
+    backup.info|etc/default/squeezelite|etc/samba/smb.conf|etc/timezone|etc/chrony/chrony.conf|etc/a20-ui-auth|var/lib/squeezeboxserver/prefs/server.prefs)
+      return 0 ;;
+    etc/systemd/system/squeezelite.service.d/*.conf)
+      _n=${1#etc/systemd/system/squeezelite.service.d/}
+      printf '%s' "$_n" | grep -Eq '^[A-Za-z0-9._-]+\.conf$' && return 0 ;;
+    etc/NetworkManager/system-connections/*.nmconnection)
+      _n=${1#etc/NetworkManager/system-connections/}
+      printf '%s' "$_n" | grep -Eq '^[A-Za-z0-9._ -]+\.nmconnection$' || return 1
+      case "$_n" in *..*) return 1 ;; esac
+      return 0 ;;
+  esac
+  return 1
+}
+
+pcp_backup_restore() {
+  # pcp_backup_restore <archive.tar.gz> <result-file>
+  # Whitelists every member, extracts each one with `tar -xzO` into place.
+  # Returns 0 ok, 1 not a readable tar.gz, 2 archive has a non-whitelisted
+  # member (nothing is written in that case), 3 nothing restored.
+  arc="$1"
+  res="${2:-/tmp/a20-restore-result.txt}"
+  root="${A20_SYSROOT:-}"
+  : > "$res"
+  [ -s "$arc" ] || return 1
+  names=$(tar -tzf "$arc" 2>/dev/null) || return 1
+  [ -n "$names" ] || return 1
+  lst="$arc.list"
+  badf="$arc.bad"
+  : > "$lst"
+  : > "$badf"
+  # NB: pipe, not a here-doc - a here-doc would expand $/backticks in names
+  printf '%s\n' "$names" | while IFS= read -r m; do
+    case "$m" in */) continue ;; esac
+    m=${m#./}
+    [ -n "$m" ] || continue
+    if pcp_backup_member_ok "$m"; then
+      echo "$m" >> "$lst"
+    else
+      echo "$m" > "$badf"
+    fi
+  done
+  bad=$(cat "$badf" 2>/dev/null)
+  rm -f "$badf"
+  if [ -n "$bad" ]; then
+    echo "rejected: $bad" > "$res"
+    rm -f "$lst"
+    return 2
+  fi
+  while IFS= read -r m; do
+    [ -n "$m" ] || continue
+    [ "$m" = "backup.info" ] && continue   # metadata only, never extracted
+    dest="$root/$m"
+    mkdir -p "$(dirname "$dest")" || continue
+    if tar -xzOf "$arc" "$m" > "$dest.a20tmp" 2>/dev/null; then
+      mv -f "$dest.a20tmp" "$dest" || { rm -f "$dest.a20tmp"; continue; }
+      case "$m" in
+        etc/NetworkManager/*|etc/a20-ui-auth) chmod 600 "$dest" 2>/dev/null ;;
+        *) chmod 644 "$dest" 2>/dev/null ;;
+      esac
+      echo "$m" >> "$res"
+    else
+      rm -f "$dest.a20tmp"
+    fi
+  done < "$lst"
+  rm -f "$lst"
+  # LMS prefs must stay owned by the LMS service user (board only).
+  if [ -z "$root" ] && grep -q '^var/lib/squeezeboxserver/prefs/server.prefs$' "$res"; then
+    chown squeezeboxserver:squeezeboxserver "$root/var/lib/squeezeboxserver/prefs/server.prefs" 2>/dev/null
+  fi
+  # Apply the restored config on the live system.
+  if [ -z "$root" ]; then
+    if grep -q '^etc/NetworkManager/' "$res"; then
+      nmcli connection reload >/dev/null 2>&1
+    fi
+    if grep -q '^etc/timezone$' "$res"; then
+      tz=$(tr -d '\r\n' < "$root/etc/timezone" 2>/dev/null)
+      case "$tz" in
+        ''|/*|*[!A-Za-z0-9_+/-]*) : ;;
+        *) [ -f "/usr/share/zoneinfo/$tz" ] && timedatectl set-timezone "$tz" >/dev/null 2>&1 ;;
+      esac
+    fi
+    grep -q '^etc/chrony/chrony.conf$' "$res" && systemctl restart chrony >/dev/null 2>&1
+    if grep -q '^etc/samba/smb.conf$' "$res" && systemctl is-active --quiet smbd.service 2>/dev/null; then
+      systemctl restart smbd.service nmbd.service >/dev/null 2>&1
+    fi
+    if grep -q '^var/lib/squeezeboxserver/prefs/server.prefs$' "$res"; then
+      systemctl is-active --quiet lyrionmusicserver.service 2>/dev/null && systemctl restart lyrionmusicserver.service >/dev/null 2>&1
+    fi
+    systemctl restart squeezelite >/dev/null 2>&1
+  fi
+  [ -s "$res" ] || return 3
+  return 0
+}
+
+# ---------------------------------------------------------------- UI password
+# Optional web UI login. busybox httpd on this image is compiled WITHOUT
+# .htpasswd auth (probed 2026-12-28) and strips the Authorization header, but
+# CGIs CAN read HTTP_COOKIE and emit Set-Cookie -> cookie session login.
+# /etc/a20-ui-auth (root 0600):  user=... / hash=$6$salt$... / token=<random>
+# Every CGI is gated because pcp_lib.sh runs pcp_auth_gate at source time;
+# login.cgi sets A20_AUTH_SKIP=1. No file = no password (shipped default).
+
+A20_AUTH_FILE="${A20_AUTH_FILE:-/etc/a20-ui-auth}"
+AUTH_USER=""; AUTH_HASH=""; AUTH_TOKEN=""
+
+pcp_auth_load() {
+  AUTH_USER=""; AUTH_HASH=""; AUTH_TOKEN=""
+  [ -r "$A20_AUTH_FILE" ] || return 1
+  while IFS='=' read -r k v; do
+    case "$k" in
+      user)  AUTH_USER=$v ;;
+      hash)  AUTH_HASH=$v ;;
+      token) AUTH_TOKEN=$v ;;
+    esac
+  done < "$A20_AUTH_FILE"
+  [ -n "$AUTH_HASH" ] && [ -n "$AUTH_TOKEN" ]
+}
+
+pcp_auth_enabled() {
+  [ -s "$A20_AUTH_FILE" ]
+}
+
+pcp_auth_hash() {
+  # pcp_auth_hash <password> <salt> -> sha-512 crypt hash via openssl
+  printf '%s\n' "$1" | openssl passwd -6 -salt "$2" -stdin 2>/dev/null
+}
+
+pcp_auth_verify() {
+  # pcp_auth_verify <user> <password>; loads AUTH_TOKEN on success
+  pcp_auth_load || return 1
+  [ "$1" = "$AUTH_USER" ] || return 1
+  salt=$(printf '%s' "$AUTH_HASH" | awk -F'$' '{print $3}')
+  [ -n "$salt" ] || return 1
+  calc=$(pcp_auth_hash "$2" "$salt")
+  [ -n "$calc" ] && [ "$calc" = "$AUTH_HASH" ]
+}
+
+pcp_auth_write() {
+  # pcp_auth_write <user> <password> -> new hash + new session token
+  salt=$(openssl rand -hex 4 2>/dev/null)
+  [ -n "$salt" ] || salt=$(date +%s | cksum | awk '{print $1}')
+  hash=$(pcp_auth_hash "$2" "$salt")
+  case "$hash" in '$6$'*) : ;; *) return 1 ;; esac
+  token=$(openssl rand -hex 16 2>/dev/null)
+  [ -n "$token" ] || token=$(date +%s | cksum | awk '{print $1 $2}')
+  tmp="$A20_AUTH_FILE.a20tmp"
+  printf 'user=%s\nhash=%s\ntoken=%s\n' "$1" "$hash" "$token" > "$tmp" || return 1
+  chmod 600 "$tmp" 2>/dev/null
+  mv -f "$tmp" "$A20_AUTH_FILE"
+}
+
+pcp_html_escape() {
+  printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/"/\&quot;/g'
+}
+
+pcp_auth_login_page() {
+  # pcp_auth_login_page [next] [error]
+  next="$1"; err="$2"
+  pcp_html_head "Login"
+  pcp_banner
+  pcp_table_top "Web UI Login"
+  if [ -n "$err" ]; then
+    echo " <tr class=\"even\"><td colspan=\"3\"><p style=\"color:#cc0000;\">$err</p></td></tr>"
+  fi
+  echo ' <form method="post" action="/cgi-bin/login.cgi">'
+  echo " <input type=\"hidden\" name=\"next\" value=\"$(pcp_html_escape "$next")\">"
+  pcp_row_start even
+  echo '   <p>Username</p>'
+  pcp_row_mid
+  echo '   <input class="large13" type="text" name="user" value="" autocomplete="username">'
+  pcp_row_end
+  echo '   <p></p>'
+  pcp_row_close
+  pcp_row_start odd
+  echo '   <p>Password</p>'
+  pcp_row_mid
+  echo '   <input class="large13" type="password" name="pw" value="" autocomplete="current-password">'
+  pcp_row_end
+  echo '   <p></p>'
+  pcp_row_close
+  pcp_buttons_row '<button type="submit" name="action" value="login">Log in</button>'
+  echo ' </form>'
+  pcp_table_end
+  echo '<table class="bgblack"><tr><td><p class="footer">A20 MICRO Squeezelite &nbsp;|&nbsp; web UI password protected &nbsp;|&nbsp; lost password: ssh root and remove '"/etc/a20-ui-auth"'</p></td></tr></table>'
+  echo '</body>'
+  echo '</html>'
+}
+
+pcp_auth_gate() {
+  # Renders the login form and exits when a password is set and the session
+  # cookie is missing/wrong.
+  [ "$A20_AUTH_SKIP" = "1" ] && return 0
+  pcp_auth_load || return 0
+  case "${HTTP_COOKIE:-}" in
+    *"a20auth=$AUTH_TOKEN"*) return 0 ;;
+  esac
+  next="${SCRIPT_NAME:-/cgi-bin/main.cgi}"
+  pcp_auth_login_page "$next" ""
+  exit 0
+}
+
+# ----------------------------------------------------------------- speaker test
+
+pcp_speaker_test() {
+  # pcp_speaker_test <alsa-device>: stop the player, play a bounded 440 Hz
+  # test tone, ALWAYS restart the player. Log tail -> $SPEAKER_TEST_LOG.
+  dev="$1"
+  log="${SPEAKER_TEST_LOG:-/tmp/a20-speaker-test.log}"
+  systemctl stop squeezelite >/dev/null 2>&1
+  sleep 1
+  out=$(timeout 8 speaker-test -D "$dev" -c 2 -t sine -f 440 -l 1 2>&1)
+  rc=$?
+  [ "$rc" = "124" ] && rc=0     # timeout ended a looping tone: still played
+  systemctl start squeezelite >/dev/null 2>&1
+  # keep enough output for the page to show the device header + the tail
+  printf '%s\n' "$out" | tail -n 30 > "$log"
+  return "$rc"
+}
+
+# ------------------------------------------------------------------- CPU pinning
+
+CPU_PIN_DIR="${CPU_PIN_DIR:-/etc/systemd/system/squeezelite.service.d}"
+
+pcp_get_cpu_pin() {
+  # configured CPUAffinity value from the drop-in ("" = not pinned)
+  f="$CPU_PIN_DIR/cpu.conf"
+  [ -r "$f" ] || return 0
+  sed -n 's/^CPUAffinity=//p' "$f" | head -n 1
+}
+
+pcp_cpu_affinity_now() {
+  # affinity list of the running squeezelite process (e.g. "0,1" or "1")
+  pid=$(pidof squeezelite 2>/dev/null | awk '{print $1}')
+  [ -n "$pid" ] || return 0
+  taskset -pc "$pid" 2>/dev/null | sed 's/.*: //'
+}
+
+pcp_set_cpu_pin() {
+  # pcp_set_cpu_pin 1|off : drop-in + daemon-reload + restart player
+  if [ "$1" = "off" ]; then
+    rm -f "$CPU_PIN_DIR/cpu.conf"
+    rmdir "$CPU_PIN_DIR" 2>/dev/null
+  else
+    mkdir -p "$CPU_PIN_DIR" || return 1
+    printf '[Service]\nCPUAffinity=%s\n' "$1" > "$CPU_PIN_DIR/cpu.conf" || return 1
+  fi
+  systemctl daemon-reload >/dev/null 2>&1
+  systemctl restart squeezelite >/dev/null 2>&1
+  return 0
+}
+
+# -------------------------------------------------------------------- WiFi scan
+
+pcp_wifi_scan() {
+  # SSID<TAB>signal<TAB>security, strongest first, duplicates removed
+  timeout 20 nmcli -t -f SSID,SIGNAL,SECURITY device wifi list --rescan yes 2>/dev/null | awk -F: '
+    $1 != "" {
+      ssid = $1; sig = $2 + 0; sec = $3;
+      if (sec == "" || sec == "--") sec = "open";
+      if (!(ssid in best) || sig > best[ssid]) { best[ssid] = sig; secof[ssid] = sec }
+    }
+    END { for (s in best) printf "%s\t%d\t%s\n", s, best[s], secof[s] }' \
+    | sort -t "$(printf '\t')" -k2,2nr
+  }
+
+# The gate runs at source time: every CGI that sources this file is covered.
+pcp_auth_gate
+

@@ -72,6 +72,13 @@ pcp_row_end
 echo '   <p>GPLv3 - github.com/ralph-irving/squeezelite</p>'
 pcp_row_close
 pcp_row_start odd
+echo '   <p>Option docs</p>'
+pcp_row_mid
+echo '   <p><a href="https://ralph-irving.github.io/squeezelite.html" target="_blank">squeezelite man page</a> &nbsp;-&nbsp; <a href="https://wiki.lyrion.org/index.php/Squeezelite" target="_blank">Lyrion wiki</a> &nbsp;-&nbsp; <a href="https://docs.picoreplayer.org/components/squeezelite" target="_blank">pCP docs</a></p>'
+pcp_row_end
+echo '   <p>all squeezelite command-line options</p>'
+pcp_row_close
+pcp_row_start odd
 echo '   <p>UI inspiration</p>'
 pcp_row_mid
 echo '   <p>piCorePlayer by paul-, greg, Ralphy and the pCP community</p>'
@@ -88,7 +95,7 @@ pcp_row_close
 pcp_row_start odd
 echo '   <p>Note</p>'
 pcp_row_mid
-echo '   <p>This web UI has no authentication - keep it on a trusted LAN.</p>'
+echo '   <p>By default this web UI has no authentication - keep it on a trusted LAN, or set a password on the UI password page (Main Page &gt; Config pages).</p>'
 pcp_row_end
 echo '   <p></p>'
 pcp_row_close

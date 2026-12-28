@@ -34,6 +34,8 @@ ALSA_PERIOD="4"
 SL_MAXRATE=""
 SL_CODECS=""
 SL_LOGLEVEL=""
+SL_CLOSE=""
+SL_BUFFERS=""
 '''
 
 systemd_unit = '''[Unit]
@@ -85,9 +87,93 @@ index_html = '''<!DOCTYPE html>
 </html>
 '''
 
-version_text = '''A20 MICRO Squeezelite image 4 (2026-12-24)
+version_text = '''A20 MICRO Squeezelite image 7 (2026-12-28)
 Base: Olimex A20-OLinuXino Debian Bookworm minimal 20261125
 UI: pCP-style CGI pages (pcp_lib.sh) on busybox httpd
+NEW in image 7 (feature pack, all verified live on the board): Main page
+"Additional functions" gained a "Config pages" row; new Backup & Restore
+page (backup.cgi): one click downloads a tar.gz of the player config
+(squeezelite settings, SMB name, timezone/NTP, CPU pinning drop-in, UI
+password hash, NetworkManager profiles incl. WiFi PSK, LMS server.prefs)
+and restores one member by member from a strict whitelist (any other
+archive entry rejects the whole restore; nothing is written before the
+whitelist passes); new Security page (security.cgi): OPTIONAL web UI
+password (cookie session "a20auth", salted SHA-512 crypt hash in
+/etc/a20-ui-auth root 0600; busybox httpd here has no .htpasswd and
+strips the Authorization header, so the gate lives in pcp_lib.sh and
+every CGI shows a login form served by login.cgi; lost password =
+ssh root, rm /etc/a20-ui-auth; default = OFF); Squeezelite Settings
+gained a Speaker Test (stops squeezelite, plays a bounded 440 Hz sine
+with speaker-test on the configured output device, always restarts the
+player, shows the speaker-test output tail); Tweaks gained CPU Pinning
+(systemd drop-in CPUAffinity=1 pins squeezelite to core 1 of the dual
+core A20, shows the running affinity from taskset, Off removes the
+drop-in) and Network Settings gained a WiFi scan-picker (nmcli scan,
+strongest first, Use fills the SSID field). url-decode fix found live:
+/bin/sh is dash, whose printf %b has no \\xHH escape - pcp_urldecode now
+decodes %XX in awk (it had silently broken restore uploads and the
+login "next" target). This text lists the latest release first; the
+image 6 notes follow.
+Release notes for image 6 (pCP-look UI, verified against a live piCorePlayer 11): the
+web UI is rearranged to piCorePlayer layout - a transport/controls bar
+(Random/Volume/Prev/Next/Play/Stop/Mute/Unmute) sits ABOVE the banner on
+every page, the footer is pCP-format, and a new "Lyrion" tab (lms.cgi)
+owns the LMS operations: status, version, Start at boot, LMS Interface
+links, Start/Stop/Restart LMS + ENABLE/DISABLE at boot + Rescan library.
+Nav mirrors pCP slot-for-slot: Main Page / Squeezelite Settings / Network
+Settings / Tweaks / Diagnostics / Lyrion (with the Lyrion logo) / About.
+Duplicate rows removed: kernel + squeezelite versions are About-only (the
+Main page System information block shows CPU temp/Uptime/Memory/Disk/IP/
+MAC), and the redundant Diagnostics link is gone from Main (the nav tab
+covers it). piCorePlayer server detection fixed: pCP's "/" is a
+meta-refresh page with no "piCorePlayer" text, so the SMB fieldset now
+follows the redirect once before deciding - a real pCP server shows the
+exact Network Disk Mount recipe rows on Main. The board runs the same
+pages live (10.1.1.154) and everything was verified against it.
+Network Settings static-IP safety-net fix (found by the live 3-minute
+rollback test): the previous-config snapshot is now taken BEFORE the
+nmcli change - it used to be taken after the modify, so the rollback
+"restored" the new static config onto itself and DHCP never came back.
+Proven live: static apply (10.1.1.199) answered at the new address, the
+timer reverted to DHCP after ~3 min, and viewing the page at the new
+address within the window confirms the static config (rollback cancelled).
+NEW in image 5: Lyrion Music Server (LMS 9.1.1) baked in as a systemd
+service (runs as its own service user, set up by lms-setup.service at
+boot), switchable ON/OFF from the web UI; SD library card
+support (LABEL=MUSIC at /media/music, exFAT via exfat-fuse + FAT32 via
+dosfstools); SMB share of the SD card (minimal C-only Samba: smbd+nmbd,
+no python3/ICU closure) with a configurable netbios name; USB WiFi support
+(Ralink RT5370 dongle identified on board - firmware already present,
+wpa_supplicant + NetworkManager wlan0 config via the web UI).
+Live fixes baked in (2026-12-27 board session): network.cgi rewritten
+around NetworkManager/nmcli (wired end0 + WiFi SSID/PSK; ifupdown was dead
+code; CGI background jobs detach stdio - busybox httpd used to hang ~185 s
+on every Apply); Main page gained the "Music Card Share (SMB)" fieldset
+(share ON/OFF, netbios name field, card status); music card mounts on
+insert via udev + LABEL=MUSIC (x-systemd.automount removed - it hung smbd
+when no card was present; FAT32 works via 'auto' fstype, cards must be
+labelled MUSIC); lms-setup.service creates the LMS service user and fixes
+its dirs (incl. /var/log/squeezeboxserver - the scanner dies without it);
+LMS ships its full CPAN .pm set (arch/5.36/DBI.pm must match the armhf
+DBI.so); no --quiet (crashes Log4perl here); Samba SONAME symlinks +
+tmpfiles.d for /run/samba + patched smbd/nmbd units (ExecCondition/
+ExecStartPre helpers are not staged).
+Fresh-card first-boot fixes (2026-12-27, found on the first real boot):
+LMS unit runs as User=squeezeboxserver (with User=root the LogsDirectory=
+stanza chowned /var/log/squeezeboxserver back to root at every start and
+the scanner could not write); LMS waits for NTP before starting
+(wait-clock.sh ExecStartPre - the fake-to-real clock jump on a fresh
+card's first boot killed Log4perl); music-card fstab device-timeout
+15s (the by-label udev symlink appeared after the 5s timeout, so the
+boot-time mount failed).
+Web UI update (2026-12-28, reboot-tested same day): Main page
+"Local LMS Server (optional)" now shows the LAN LMS server + player
+connection state, LMS ON/OFF/RESTART and ENABLE/DISABLE-at-boot buttons;
+new "Date & Time" fieldset (timezone dropdown incl. Australia/* zones,
+custom NTP servers via chrony, NTP ON/OFF - chrony is the NTP client,
+there is no systemd-timesyncd); Tweaks gained -C idle-close and -b
+buffer-size fields and the mixer row lists squeezelite -L controls;
+About links the squeezelite option docs.
 Fixes in image 4 (web UI): meta-refresh redirects everywhere (busybox httpd
 sends CGI Location: as 200 -> white screens), Main page action handlers now
 run AFTER config load (transport/volume/mute buttons were silent no-ops),
@@ -175,6 +261,57 @@ def safe_name(name: str) -> str:
     return name.lstrip('/')
 
 
+# Paths already emitted into the tar as directories, so we never duplicate
+# them. Populated by add_tar_member()/add_entry(); cleared at build start.
+_emitted_dirs = set()
+
+# Paths emitted as symlinks (e.g. lib -> usr/lib, sbin -> usr/sbin from the
+# usrmerge base image). A real directory must NEVER be emitted beneath a
+# symlink path: mke2fs would try to mkdir through the symlink and abort with
+# "Ext2 inode is not a directory". Instead we rely on the symlink target
+# (usr/lib, usr/sbin) already having the real directory.
+_emitted_symlinks = set()
+
+
+def _ancestor_is_symlink(name: str) -> bool:
+    """True if any strict ancestor of `name` was emitted as a symlink."""
+    parts = [p for p in name.split('/') if p]
+    acc = ''
+    for part in parts[:-1]:
+        acc = (acc + '/' + part) if acc else part
+        if acc in _emitted_symlinks:
+            return True
+    return False
+
+
+def ensure_parent_dirs(name: str):
+    """Emit DIRTYPE entries for every missing ancestor of `name`.
+
+    mke2fs populates the filesystem from the tar in order and aborts with
+    "File not found by ext2_lookup ... cannot find directory X to create Y"
+    when a file/dir references a parent that was never emitted. The LMS
+    data.tar has its top-level dir entries filtered out by lms_keep(), which
+    left usr/share/perl5/Slim (and others) missing while their children were
+    present. Call this before adding any entry so all ancestors exist.
+
+    Ancestors that are symlinks (lib, sbin, bin) are skipped: the real
+    directory lives at the symlink target and must not be re-created under
+    the link path."""
+    name = safe_name(name)
+    if name in ('', '.', '/'):
+        return
+    if _ancestor_is_symlink(name):
+        return
+    parts = [p for p in name.split('/') if p]
+    # Walk ancestors from the top down, emitting each one not yet seen.
+    acc = ''
+    for i, part in enumerate(parts[:-1]):  # exclude the final component
+        acc = (acc + '/' + part) if acc else part
+        full = acc
+        if full not in _emitted_dirs:
+            add_tar_member(full, tarfile.DIRTYPE, 0o755)
+
+
 class TskReader:
     def __init__(self, fobj, size):
         self.fobj = fobj
@@ -230,6 +367,7 @@ def add_entry(tf: tarfile.TarFile, entry, path: str, read: bool = True):
         info.gid = gid
         info.mtime = mtime
         tf.addfile(info)
+        _emitted_dirs.add(name)
         return
     if mtype == pytsk3.TSK_FS_META_TYPE_LNK:
         info = tarfile.TarInfo(name)
@@ -259,6 +397,25 @@ def add_entry(tf: tarfile.TarFile, entry, path: str, read: bool = True):
     # Ignore char/block/fifo/socket for now.
 
 
+def _name_is_sane(name: str) -> bool:
+    """True if `name` is a usable path component.
+
+    The source Olimex image contains a corrupt directory entry literally
+    named '\\x01' inside /usr/lib/arm-linux-gnueabihf (a 9800-byte regular
+    file masquerading as a dir name). mke2fs aborts on it with
+    'Ext2 inode is not a directory'. Reject any component carrying control
+    characters or the replacement char, so such damage is skipped rather
+    than baked into the image."""
+    if not name:
+        return False
+    if '\ufffd' in name:  # undecodable byte -> replacement char
+        return False
+    for ch in name:
+        if ord(ch) < 0x20 or ord(ch) == 0x7f:
+            return False
+    return True
+
+
 def walk(path: str):
     try:
         entry = fs.open(path)
@@ -272,6 +429,12 @@ def walk(path: str):
     for e in d:
         name = e.info.name.name.decode('utf-8', 'replace') if e.info.name else None
         if not name or name in ('.', '..'):
+            continue
+        if not _name_is_sane(name):
+            try:
+                print(f'  walk: skipping corrupt entry {name!r} under {path}')
+            except UnicodeEncodeError:
+                print('  walk: skipping corrupt (unprintable) entry')
             continue
         child = (path.rstrip('/') + '/' + name).lstrip('/')
         walk('/' + child)
@@ -316,6 +479,147 @@ def add_symlink(path: str, target: str):
     tf.addfile(info, io.BytesIO(b''))
 
 
+def add_tar_member(name: str, mtype, mode: int, data: bytes = None, linkname: str = None):
+    """Add a single tar entry (dir / reg / symlink) by explicit type."""
+    name = safe_name(name)
+    if name in ('', '.'):
+        return
+    info = tarfile.TarInfo(name)
+    info.type = mtype
+    info.mode = mode
+    info.uid = 0
+    info.gid = 0
+    info.mtime = 0
+    if mtype == tarfile.DIRTYPE:
+        if name in _emitted_dirs:
+            return  # already emitted; never duplicate a directory entry
+        tf.addfile(info)
+        _emitted_dirs.add(name)
+    elif mtype == tarfile.SYMTYPE:
+        if name in _emitted_symlinks or name in _emitted_dirs:
+            return  # don't shadow an existing symlink or directory
+        info.linkname = linkname or ''
+        tf.addfile(info, io.BytesIO(b''))
+        _emitted_symlinks.add(name)
+    else:
+        info.type = tarfile.REGTYPE
+        info.size = len(data or b'')
+        tf.addfile(info, io.BytesIO(data or b''))
+
+
+def lms_keep(name: str) -> bool:
+    """Decide whether an LMS data.tar member belongs in the armhf image 5 rootfs.
+    Keeps: armhf CPAN arch, arm-linux Bin, all arch-independent squeezeboxserver
+    data (Graphics/HTML/lib/SQL/IR/Firmware/*.dat), Slim CPAN, sbin wrappers,
+    etc/, var/ dirs, lintian overrides. Skips: docs, other CPAN/Bin arches,
+    lib/systemd (handled separately with a User=root patch)."""
+    n = name.lstrip('./')
+    if not n or n == '.':
+        return False
+    if n.startswith('usr/share/doc/'):
+        return False
+    if n.startswith('lib/systemd/'):
+        return False  # installed separately, patched to User=root
+    if n.startswith('usr/share/squeezeboxserver/CPAN/'):
+        # Keep the pure-perl modules beside arch/ AND the per-perl-version
+        # trees under arch/<ver>/ (LMS's @INC prefers arch/5.36 over CPAN/,
+        # and those .pm versions must match the armhf .so files). Drop ONLY
+        # the compiled trees of other CPU arches (the deb also carries
+        # aarch64-linux-thread-multi).
+        rest = n[len('usr/share/squeezeboxserver/CPAN/'):]
+        parts = rest.split('/')
+        if parts[0] == 'arch' and len(parts) >= 4 and parts[3] == 'auto' \
+                and parts[2] != 'arm-linux-gnueabihf-thread-multi-64int':
+            return False
+        return True
+    if n.startswith('usr/share/squeezeboxserver/Bin/'):
+        return n.startswith('usr/share/squeezeboxserver/Bin/arm-linux/')
+    if n.startswith('usr/share/squeezeboxserver/'):
+        return True
+    if (n.startswith('usr/share/perl5/Slim/') or n.startswith('usr/sbin/squeezeboxserver')
+            or n.startswith('etc/') or n.startswith('var/')
+            or n.startswith('usr/share/lintian/')):
+        return True
+    return False
+
+
+def merge_lms_data_tar(tf, tar_path):
+    """Merge the armhf subset of lms_extract/data.tar into the rootfs tar."""
+    import tarfile as _tf
+    added = 0
+    with _tf.open(tar_path, 'r') as src:
+        for m in src.getmembers():
+            name = m.name
+            if not lms_keep(name):
+                continue
+            clean = name.lstrip('./').lstrip('/')
+            if not clean:
+                continue
+            mode = m.mode & 0o777
+            ensure_parent_dirs(clean)
+            if m.type == _tf.DIRTYPE:
+                add_tar_member(clean, _tf.DIRTYPE, mode)
+            elif m.type == _tf.SYMTYPE:
+                add_tar_member(clean, _tf.SYMTYPE, mode, linkname=m.linkname)
+            elif m.type == _tf.REGTYPE:
+                fobj = src.extractfile(m)
+                data = fobj.read()
+                fobj.close()
+                # executables and .so need 0755; keep tar mode otherwise
+                add_tar_member(clean, _tf.REGTYPE, mode, data)
+                added += 1
+    print(f'  LMS data.tar: {added} files merged')
+    return added
+
+
+def _unix_mode(rel: str) -> int:
+    """Unix mode for a staged file. Windows stat() modes are useless (0666
+    for everything writable, learned live 2026-12-27: staged binaries had no
+    exec bit -> smbd 'Permission denied'), so decide by path:
+    anything under a bin/ or sbin/ dir -> 0755, everything else -> 0644."""
+    low = rel.lower()
+    if '/bin/' in low or '/sbin/' in low or low.startswith('bin/') \
+            or low.startswith('sbin/'):
+        return 0o755
+    return 0o644
+
+
+def merge_local_tree(tf, rootdir, remap=None):
+    """Merge a local staging tree file-wise into the rootfs tar, preserving modes.
+    remap: optional function(relpath)->newpath or None to keep relpath."""
+    import os
+    rootdir = str(rootdir)
+    added = 0
+    for dirpath, dirnames, filenames in os.walk(rootdir):
+        # ensure directories exist as tar entries too (apply remap to dirs as
+        # well as files, otherwise a remapped lib/ tree would still emit a
+        # real 'lib' directory over the base image's lib -> usr/lib symlink)
+        rel_dir = os.path.relpath(dirpath, rootdir).replace('\\', '/')
+        if rel_dir != '.':
+            d_rel = remap(rel_dir) if remap is not None else rel_dir
+            if d_rel is not None:
+                add_tar_member(d_rel, tarfile.DIRTYPE, 0o755)
+        for fn in filenames:
+            full = os.path.join(dirpath, fn)
+            rel = os.path.relpath(full, rootdir).replace('\\', '/')
+            if remap is not None:
+                newrel = remap(rel)
+                if newrel is None:
+                    continue
+                rel = newrel
+            else:
+                rel = rel
+            try:
+                data = open(full, 'rb').read()
+                ensure_parent_dirs(rel)
+                add_tar_member(rel, tarfile.REGTYPE, _unix_mode(rel), data)
+                added += 1
+            except OSError as e:
+                print(f'  merge_local_tree skip {rel}: {e}')
+    print(f'  local tree {rootdir}: {added} files merged')
+    return added
+
+
 img_info = pytsk3.Img_Info(str(IMG))
 fs = pytsk3.FS_Info(img_info, offset=10485760)
 
@@ -325,6 +629,7 @@ modules_patched = patch_modules(fs_read('/etc/modules'))
 fstab_patched = patch_fstab(fs_read('/etc/fstab'))
 
 OUT.unlink(missing_ok=True)
+_emitted_dirs.clear()
 with tarfile.open(OUT, mode='w:gz', compresslevel=6) as tf:
     root = fs.open('/')
     add_entry(tf, root, '/')
@@ -366,10 +671,217 @@ with tarfile.open(OUT, mode='w:gz', compresslevel=6) as tf:
     add_from_file('/var/www/squeezelite/css/pCP_widths.css', PCP_ASSETS / 'css' / 'pCP_widths.css', 0o644)
     add_from_file('/var/www/squeezelite/css/Dark.css', PCP_ASSETS / 'css' / 'Dark.css', 0o644)
     add_from_file('/var/www/squeezelite/images/olimex-header.jpg', WEB / 'olimex-header.jpg', 0o644)
+    add_from_file('/var/www/squeezelite/images/lyrion.png', WEB / 'lyrion.png', 0o644)
     add_from_file('/var/www/squeezelite/cgi-bin/pcp_lib.sh', WEB / 'pcp_lib.sh', 0o644)
     for page in ('main.cgi', 'squeezelite.cgi', 'tweaks.cgi', 'network.cgi',
-                 'diagnostics.cgi', 'about.cgi', 'index.cgi'):
+                 'diagnostics.cgi', 'lms.cgi', 'about.cgi', 'index.cgi',
+                 'backup.cgi', 'security.cgi', 'login.cgi'):
         add_from_file(f'/var/www/squeezelite/cgi-bin/{page}', WEB / page, 0o755)
+
+    # ================= IMAGE 5: LMS + SD/SMB/WiFi =================
+    print('--- image 5: merging LMS data.tar (armhf subset) ---')
+    merge_lms_data_tar(tf, WORK / 'lms_extract' / 'data.tar')
+
+    print('--- image 5: merging lms_perl (perl XS deps) ---')
+    merge_local_tree(tf, WORK / 'lms_perl')
+
+    print('--- image 5: merging img5_files (Samba/SD/WiFi packages) ---')
+    # The base image is usrmerged: /lib -> usr/lib and /sbin -> usr/sbin are
+    # SYMLINKS. img5_files stages files under lib/... and sbin/..., which
+    # would emit real directories over those symlinks and make mke2fs abort
+    # ("Ext2 inode is not a directory"). Remap those trees into their real
+    # targets so everything lands under usr/.
+    def _img5_remap(rel: str):
+        if rel.startswith('lib/'):
+            return 'usr/' + rel
+        if rel.startswith('sbin/'):
+            return 'usr/' + rel
+        return rel
+    merge_local_tree(tf, WORK / 'img5_files', remap=_img5_remap)
+
+    # SONAME symlinks for the staged samba libs. The debs ship them as
+    # symlinks; the file-wise staging copies only the real files, so ldd
+    # failed on smbd until these were created (fixed live 2026-12-27).
+    # Targets match the staged versions exactly (verified on the live board).
+    for _lnk, _tgt in (
+        ('usr/lib/arm-linux-gnueabihf/libldb.so.2', 'libldb.so.2.6.2'),
+        ('usr/lib/arm-linux-gnueabihf/libwbclient.so.0', 'libwbclient.so.0.15'),
+        ('usr/lib/arm-linux-gnueabihf/libavahi-client.so.3', 'libavahi-client.so.3.2.9'),
+        ('usr/lib/arm-linux-gnueabihf/libavahi-common.so.3', 'libavahi-common.so.3.5.4'),
+    ):
+        add_symlink('/' + _lnk, _tgt)
+
+    # LMS systemd unit: install to /etc/systemd/system/ (this image has no
+    # /lib/systemd). The staged file carries Windows CRLF (breaks $-anchored
+    # edits on the board) - normalize to LF. It must run as the SERVICE USER:
+    # with User=root, systemd's LogsDirectory= chowns /var/log/squeezeboxserver
+    # back to root at EVERY start, so the scanner (self-dropped to
+    # squeezeboxserver) cannot write (found on the first fresh-card boot,
+    # 2026-12-27). lms-setup.service still creates the user + chowns at boot.
+    lms_unit = (WORK / 'lms_unit_patched.service').read_bytes()
+    lms_unit = lms_unit.replace(b'\r\n', b'\n')
+    lms_unit = lms_unit.replace(b'User=root', b'User=squeezeboxserver')
+    if b'wait-clock' not in lms_unit:
+        lms_unit = lms_unit.replace(
+            b'[Service]\n',
+            b'[Service]\nExecStartPre=/usr/local/bin/wait-clock.sh\n', 1)
+    add_from_bytes('/etc/systemd/system/lyrionmusicserver.service', lms_unit, 0o644)
+
+    # Clock guard for LMS start: the board has no RTC. On a fresh card's
+    # FIRST boot the clock starts at the image-build time and jumps +days
+    # when NTP syncs; if the jump lands inside LMS's Log4perl init, LMS dies
+    # ("Can't call method log on an undefined value", Appender.pm:189 -
+    # reproduced on the first D3E75963 boot 2026-12-27). Wait (max ~90 s)
+    # for a sane clock before starting; fake-hwclock makes later boots safe.
+    wait_clock_sh = '''#!/bin/sh
+# wait until the system clock looks real (NTP synced); max ~90 s, then go.
+i=0
+while [ "$i" -lt 45 ]; do
+  now=$(date +%s)
+  [ "$now" -gt 1797000000 ] && break
+  sleep 2
+  i=$((i + 1))
+done
+exit 0
+'''
+    add_from_bytes('/usr/local/bin/wait-clock.sh', wait_clock_sh.encode(), 0o755)
+
+    # /etc/default/lyrionmusicserver: the deb ships SLIMOPTIONS="--quiet",
+    # which CRASHES LMS's Log4perl init on this board ("Can't call method
+    # log on an undefined value" at Log4perl/Appender.pm, verified live
+    # 2026-12-27). Drop --quiet; stdout logging goes to the journal.
+    # --user makes LMS drop to its service user (created by lms-setup.service
+    # below) instead of falling back to 'nobody' and failing to write prefs.
+    lms_etc_default = '''# Lyrion Music Server start options (image 5)
+# The systemd unit runs as User=squeezeboxserver (set up by
+# lms-setup.service); --user then makes LMS drop to the same user (harmless,
+# kept for LMS's root-refusal safety).
+# NOTE: do NOT add --quiet here - with --quiet LMS's Log4perl init crashes
+# on this board; stdout logging goes to the journal instead.
+SLIMUSER=squeezeboxserver
+SLIMOPTIONS="--user squeezeboxserver"
+'''
+    add_from_bytes('/etc/default/lyrionmusicserver', lms_etc_default.encode(), 0o644)
+
+    # lms-setup: create the LMS service user at boot and make its runtime
+    # dirs writable, before lyrionmusicserver starts. Without this LMS drops
+    # to 'nobody' (user missing) and cannot write /var/lib/squeezeboxserver.
+    lms_setup_sh = '''#!/bin/sh
+# Create the LMS service user and make its runtime dirs writable (image 5).
+# LMS refuses to run as root and drops to the --user argument; without
+# this setup it falls back to 'nobody' and fails to write its prefs.
+id squeezeboxserver >/dev/null 2>&1 || useradd --system --no-create-home \\
+    --home-dir /var/lib/squeezeboxserver --shell /usr/sbin/nologin squeezeboxserver
+mkdir -p /var/lib/squeezeboxserver/prefs /var/lib/squeezeboxserver/cache \\
+         /var/lib/squeezeboxserver/Plugins /var/log/squeezeboxserver
+chown -R squeezeboxserver:squeezeboxserver /var/lib/squeezeboxserver \\
+         /var/log/squeezeboxserver
+'''
+    add_from_bytes('/usr/local/sbin/lms-setup.sh', lms_setup_sh.encode(), 0o755)
+    lms_setup_unit = '''[Unit]
+Description=LMS service user + writable dirs (image 5)
+Before=lyrionmusicserver.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/lms-setup.sh
+
+[Install]
+WantedBy=multi-user.target
+'''
+    add_from_bytes('/etc/systemd/system/lms-setup.service', lms_setup_unit.encode(), 0o644)
+    add_symlink('/etc/systemd/system/multi-user.target.wants/lms-setup.service',
+                '/etc/systemd/system/lms-setup.service')
+
+    # LMS runtime dirs (unit expects them; LogsDirectory only works on systemd>=235)
+    add_dir('/var/log/squeezeboxserver')
+    add_dir('/var/lib/squeezeboxserver')
+    add_dir('/var/lib/squeezeboxserver/prefs')
+    add_dir('/var/lib/squeezeboxserver/cache')
+    add_dir('/var/lib/squeezeboxserver/Plugins')  # real dir (data.tar Plugins is a symlink)
+
+    # SD library card mount point + fstab entry (LABEL=MUSIC, device-agnostic).
+    # NOTE (live-verified 2026-12-27): x-systemd.automount is a TRAP - with no
+    # card inserted, any access to /media/music triggers a mount attempt that
+    # BLOCKS (device timeout), which hung smbd ~90 s per connect and killed
+    # the share. Use plain nofail + a short device timeout instead; hotplug
+    # insert/remove is handled by the udev rule below. 'auto' fstype covers
+    # both FAT32 (vfat) and exFAT (exfat-fuse via the mount.exfat symlink).
+    add_dir('/media')
+    add_dir('/media/music')
+    fstab_music = fstab_patched.decode('utf-8', 'replace')
+    if 'LABEL=MUSIC' not in fstab_music:
+        # device-timeout 15s (was 5s): on the first fresh-card boot the udev
+        # /dev/disk/by-label/MUSIC symlink appeared AFTER the 5s timeout and
+        # the boot mount failed (journal: dev-disk-by...MUSIC.device timed
+        # out). 15s covers the udev coldplug race; nofail keeps card-less
+        # boots moving (found 2026-12-27).
+        fstab_music += ('LABEL=MUSIC /media/music auto '
+                        'nofail,x-systemd.device-timeout=15s,uid=0,gid=0 0 0\n')
+    add_from_bytes('/etc/fstab', fstab_music.encode(), 0o644)
+
+    # udev hotplug rule: mount/unmount on card insert/remove. The card must
+    # carry the volume label MUSIC (fatlabel/dosfslabel; verified live).
+    music_udev = (
+        '# Music library card (LABEL=MUSIC) hotplug mounting for the A20 MICRO\n'
+        'ACTION=="add",    SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="MUSIC", '
+        'RUN+="/usr/local/bin/music-card-mount.sh add"\n'
+        'ACTION=="remove", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="MUSIC", '
+        'RUN+="/usr/local/bin/music-card-mount.sh remove"\n'
+    )
+    add_from_bytes('/etc/udev/rules.d/95-music-card.rules',
+                   music_udev.encode(), 0o644)
+
+    # Hotplug mount helper (exact content proven live on the board)
+    music_mount_sh = r'''#!/bin/sh
+# Mount/unmount the music library card by LABEL=MUSIC (udev hotplug helper).
+# add:    mount the first device carrying LABEL=MUSIC at /media/music
+# remove: lazy-unmount /media/music
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+case "$1" in
+  add)
+    # give the kernel a moment to finish partition scanning
+    sleep 1
+    dev=$(blkid -l -o device -t LABEL=MUSIC 2>/dev/null | head -1)
+    [ -n "$dev" ] || exit 0
+    mountpoint -q /media/music && exit 0
+    mount "$dev" /media/music 2>/dev/null \
+      || mount -o uid=0,gid=0 "$dev" /media/music 2>/dev/null \
+      || exit 0
+    logger -t music-card "mounted $dev at /media/music"
+    ;;
+  remove)
+    mountpoint -q /media/music || exit 0
+    umount -l /media/music 2>/dev/null
+    logger -t music-card "unmounted /media/music"
+    ;;
+esac
+exit 0
+'''
+    add_from_bytes('/usr/local/bin/music-card-mount.sh',
+                   music_mount_sh.encode(), 0o755)
+
+    # 'auto' fstype probing for exFAT needs the mount.exfat helper name
+    add_symlink('/usr/sbin/mount.exfat', '/usr/sbin/mount.exfat-fuse')
+
+    # Samba runtime dirs (the deb's postinst creates these; a file-wise
+    # install must do it - smbd/nmbd fail without them)
+    for d in ('/etc/samba', '/var/lib/samba', '/var/cache/samba',
+              '/var/log/samba', '/var/spool/samba'):
+        add_dir(d)
+
+    # /run is tmpfs: /run/samba (pid + tdb dir) vanishes at every boot.
+    # Without this tmpfiles entry smbd/nmbd crash-loop after a reboot
+    # (found 2026-12-27 - the live board had the dirs created by hand).
+    add_from_bytes('/usr/lib/tmpfiles.d/samba.conf',
+                   b'D /run/samba 0755 root root -\n', 0o644)
+
+    # Enablement symlink for LMS
+    add_symlink('/etc/systemd/system/multi-user.target.wants/lyrionmusicserver.service',
+                '/etc/systemd/system/lyrionmusicserver.service')
+
+    print('--- image 5 done ---')
 
     # --- enablement symlinks
     add_symlink('/etc/systemd/system/multi-user.target.wants/squeezelite.service',
