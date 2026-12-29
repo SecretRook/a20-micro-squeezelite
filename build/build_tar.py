@@ -115,8 +115,13 @@ decodes %XX in awk (it had silently broken restore uploads and the
 login "next" target). Default change: the local Lyrion Media Server is
 installed but NOT enabled at boot - the board is a player-only out of the
 box; start it and/or ENABLE at boot from the Lyrion tab when you want the
-board to be the server. This text lists the latest release first; the
-image 6 notes follow.
+board to be the server. Top controls bar: the Random, Mute and Unmute
+buttons are gone - 6 buttons remain (Volume Up, Volume Down, Previous
+Track, Next Track, Play, Stop) so the bar always fits on one row (the
+pCP ctrlbutton CSS floats 132px buttons with margin-top:-12px; 8+ buttons
+wrapped onto a second row and overlapped), and the bar is now shown above
+the banner on EVERY page (pcp_page_start), not only on the Main page.
+This text lists the latest release first; the image 6 notes follow.
 Release notes for image 6 (pCP-look UI, verified against a live piCorePlayer 11): the
 web UI is rearranged to piCorePlayer layout - a transport/controls bar
 (Random/Volume/Prev/Next/Play/Stop/Mute/Unmute) sits ABOVE the banner on

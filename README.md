@@ -43,6 +43,11 @@ A20-OLinuXino-MICRO ──Ethernet / USB WiFi──> Lyrion Media Server (LMS)
 - **LMS is off by default:** the local Lyrion server is installed but not
   started or enabled at boot — the board is a player-only out of the box.
   Enable it on the Lyrion tab on the one board that should be the server.
+- **Controls bar:** a single clean row of 6 buttons — Volume Up/Down,
+  Previous, Next, Play, Stop — shown above the banner on **every** page
+  (not just Main). Random, Mute and Unmute were dropped (the old 9 buttons
+  wrapped and overlapped); mute/unmute stays available from LMS itself and
+  the volume row still shows "(muted)".
 
 Image 6 brought the piCorePlayer-style layout (top controls bar, pCP-format
 footer, Lyrion tab, slot-for-slot nav), piCorePlayer server detection and a
@@ -53,7 +58,7 @@ handling, Samba sharing and NetworkManager WiFi. All of it is still here.
 
 | Page | What it does |
 |---|---|
-| **Main** | Transport / volume / mute controls bar above the banner (every page), player info (name, LMS server + link, status, mode/track, volume, output), volume ±5, **Restart player / Reboot / Shutdown / Expand rootfs**, Config pages links, system info (CPU temp, uptime, memory, disk, IP/MAC), **Music Card Share (SMB)** on/off + share name, **Date & Time** (timezone, NTP servers, NTP on/off) |
+| **Main** | Controls bar above the banner on every page (Volume Up/Down, Previous/Next, Play, Stop), player info (name, LMS server + link, status, mode/track, volume, output), volume ±5, **Restart player / Reboot / Shutdown / Expand rootfs**, Config pages links, system info (CPU temp, uptime, memory, disk, IP/MAC), **Music Card Share (SMB)** on/off + share name, **Date & Time** (timezone, NTP servers, NTP on/off) |
 | **Squeezelite Settings** | Player name, LMS server IP, output-device dropdown, extra arguments with help and **Restore default**, **Speaker Test**, squeezelite self-update from SourceForge (armhf, integrity-checked) |
 | **Network Settings** | Wired DHCP or static IP with a **3-minute automatic rollback**, WiFi (SSID/PSK, **Scan for networks** picker), current-network info |
 | **Tweaks** | ALSA buffer/period, idle close (`-C`), buffers (`-b`), max sample rate, codecs, log level, **CPU pinning**, "Devices seen" list with descriptions, mixer controls (`squeezelite -L`) |
