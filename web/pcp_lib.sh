@@ -97,8 +97,20 @@ pcp_parse_form() {
 
 # ------------------------------------------------------------------ page frame
 
+pcp_get_theme() {
+  # UI theme: "Light" (default) or "Dark". Read straight from the config file
+  # so it works even before pcp_load_config (the auth gate renders a page at
+  # source time). THEME is a UI-only setting - squeezelite never sees it.
+  if [ -z "$THEME" ]; then
+    THEME=$(grep '^THEME=' "$CONFIG" 2>/dev/null | head -n 1 | tr -d '"')
+    THEME="${THEME#THEME=}"
+  fi
+  [ "$THEME" = "Dark" ] || THEME=Light
+}
+
 pcp_html_head() {
   title="$1"
+  pcp_get_theme
   echo 'Content-Type: text/html; charset=utf-8'
   echo ''
   cat <<HEAD
@@ -106,12 +118,17 @@ pcp_html_head() {
 <html lang="en-US">
 <head>
  <meta charset="UTF-8">
+ <meta name="description" content="$title">
  <title>A20 MICRO - $title</title>
  <link rel="stylesheet" type="text/css" href="/css/piCorePlayer.css">
  <link rel="stylesheet" type="text/css" href="/css/pCP_widths.css">
-</head>
-<body>
 HEAD
+  # pCP model (pcp-functions pcp_html_head): the Dark theme is the SAME
+  # stylesheet with Dark.css overrides appended after it.
+  [ "$THEME" = "Dark" ] && echo ' <link rel="stylesheet" type="text/css" href="/css/Dark.css">'
+  echo ' <link rel="icon" href="/images/favicon.png" type="image/png">'
+  echo '</head>'
+  echo '<body>'
 }
 
 pcp_banner() {
@@ -120,7 +137,10 @@ pcp_banner() {
 <table class="banner">
  <tr>
   <td style="padding:0; text-align:center; vertical-align:middle;">
-   <img src="/images/olimex-header.jpg" alt="A20 MICRO Squeezelite" style="width:956px; max-width:100%; height:auto; display:block; margin:0 auto;">
+   <!-- pCP's banner hotspots link the logo to about.cgi -->
+   <a href="/cgi-bin/about.cgi" title="A20 MICRO - About">
+    <img src="/images/olimex-header.jpg" alt="A20 MICRO Squeezelite" style="width:956px; max-width:100%; height:auto; display:block; margin:0 auto;">
+   </a>
   </td>
  </tr>
 </table>
@@ -145,13 +165,13 @@ NAVSTART
       cls="nav6"
     fi
     case "$item" in
-      main)        echo "<a class=\"$cls\" href=\"/cgi-bin/main.cgi\">Main Page</a>" ;;
-      squeezelite) echo "<a class=\"$cls\" href=\"/cgi-bin/squeezelite.cgi\">Squeezelite Settings</a>" ;;
-      network)     echo "<a class=\"$cls\" href=\"/cgi-bin/network.cgi\">Network Settings</a>" ;;
-      tweaks)      echo "<a class=\"$cls\" href=\"/cgi-bin/tweaks.cgi\">Tweaks</a>" ;;
-      diagnostics) echo "<a class=\"$cls\" href=\"/cgi-bin/diagnostics.cgi\">Diagnostics</a>" ;;
-      lms)         echo "<a style=\"text-align:center;\" class=\"$cls\" href=\"/cgi-bin/lms.cgi\"><img style=\"width:20px;height:20px;vertical-align:middle;\" src=\"/images/lyrion.png\" alt=\"Lyrion\">Lyrion</a>" ;;
-      about)       echo "<a class=\"$cls\" href=\"/cgi-bin/about.cgi\">About</a>" ;;
+      main)        echo "<a class=\"$cls\" href=\"/cgi-bin/main.cgi\" title=\"A20 MICRO - Main Page\">Main Page</a>" ;;
+      squeezelite) echo "<a class=\"$cls\" href=\"/cgi-bin/squeezelite.cgi\" title=\"A20 MICRO - Squeezelite Settings\">Squeezelite Settings</a>" ;;
+      network)     echo "<a class=\"$cls\" href=\"/cgi-bin/network.cgi\" title=\"A20 MICRO - Network Settings\">Network Settings</a>" ;;
+      tweaks)      echo "<a class=\"$cls\" href=\"/cgi-bin/tweaks.cgi\" title=\"A20 MICRO - Tweaks\">Tweaks</a>" ;;
+      diagnostics) echo "<a class=\"$cls\" href=\"/cgi-bin/diagnostics.cgi\" title=\"A20 MICRO - Diagnostics\">Diagnostics</a>" ;;
+      lms)         echo "<a style=\"text-align:center;\" class=\"$cls\" href=\"/cgi-bin/lms.cgi\" title=\"A20 MICRO - Lyrion\"><img style=\"width:20px;height:20px;vertical-align:middle;\" src=\"/images/lyrion.png\" alt=\"Lyrion\">Lyrion</a>" ;;
+      about)       echo "<a class=\"$cls\" href=\"/cgi-bin/about.cgi\" title=\"A20 MICRO - About\">About</a>" ;;
     esac
   done
   cat <<'NAVEND'
@@ -185,25 +205,68 @@ pcp_footer() {
   <td><p class="footer">$name &nbsp;|&nbsp; A20 MICRO Squeezelite &nbsp;|&nbsp; linux $(uname -r) ($(uname -m)) &nbsp;|&nbsp; Squeezelite v$slv$seg &nbsp;|&nbsp; $ts</p></td>
  </tr>
 </table>
-</body>
-</html>
 FOOTER
+}
+
+pcp_mode_bar() {
+  # pCP's bottom "mode toolbar" (pcp-functions pcp_mode), emitted after the
+  # footer on every page. pCP renders four tabs there: Player / Player-Server
+  # (debug.cgi mode switch - we have no pCP modes, we are always a player),
+  # the THEME toggle and the tcz Repo switcher (we have no tcz repos). Only
+  # the Theme tab applies: server-side Light/Dark toggle, no JavaScript.
+  pcp_get_theme
+  if [ "$THEME" = "Dark" ]; then
+    cur="Dark"; next="Light"; title="Click to use Light Theme"
+  else
+    cur="Light"; next="Dark"; title="Click to use Dark Theme"
+  fi
+  cat <<MODEBAR
+<!-- Start of mode toolbar -->
+<p>
+  <a id="Theme" class="tab14b" href="/cgi-bin/theme.cgi" title="$title">$cur Theme</a>
+</p>
+<div class="tab7end">A20 MICRO</div>
+<!-- End of mode toolbar -->
+MODEBAR
+}
+
+pcp_copyright() {
+  # pCP's warranty line (pcp-functions pcp_copyright) - same text, bottom of
+  # every page. Matches the published repo's "provided as-is" stance.
+  cat <<'CR'
+<!-- Start of pcp_copyright -->
+<table class="copyright">
+ <tr>
+  <td class="column150">
+  </td>
+  <td>
+   <p class="copyright">The Software is provided "as is" without warranty of any kind, either express or implied,
+      including without limitation any implied warranties of condition, uninterrupted use,
+      merchantability, fitness for a particular purpose, or non-infringement.</p>
+  </td>
+  <td class="column150">
+  </td>
+ </tr>
+</table>
+<!-- End of pcp_copyright -->
+CR
 }
 
 pcp_controls() {
   # pCP-style LMS controls toolbar (pcp-lms-functions pcp_controls) rendered
-  # as a plain form so it works without JavaScript. Same ctrlbutton classes.
-  # Layout: 6 buttons on ONE row. .ctrlbutton is 132px float:left with
-  # margin-top:-12px, so 8+ buttons wrapped onto a second row and overlapped
-  # the first. Random, Mute and Unmute were dropped: only transport + volume
-  # (mute/unmute is available from LMS itself; the volume row still shows
-  # "(muted)" when the player is muted).
+  # as a plain form so it works without JavaScript. Same ctrlbutton classes
+  # and the same 7 buttons in pCP's order (Random, Volume Up, Volume Down,
+  # Previous, Next, Play, Stop). .ctrlbutton is 132px float:left with
+  # margin-top:-12px: 7 x 132 = 924px fits the 956px row (the old overlap was
+  # the 9-button version). Mute/Unmute stay dropped - LMS owns muting and the
+  # volume row still shows "(muted)".
   cat <<'CTRL'
 <table class="lmscontrols">
  <tr>
   <td>
    <p>
     <form method="post" action="/cgi-bin/main.cgi" style="display:inline;">
+     <button class="ctrlbutton" type="submit" name="action" value="lms_random">Random</button>
      <button class="ctrlbutton" type="submit" name="action" value="vol_up">Volume Up &#9650;</button>
      <button class="ctrlbutton" type="submit" name="action" value="vol_dn">Volume Down &#9660;</button>
      <button class="ctrlbutton" type="submit" name="action" value="lms_prev">&#9664;&#9664; Previous Track</button>
@@ -232,7 +295,12 @@ pcp_page_start() {
 
 pcp_page_end() {
   # pcp_page_end <player-name> <status-text> [lms-status] [lms-ip]
+  # pCP page order at the bottom: footer, mode/theme toolbar, copyright.
   pcp_footer "$1" "$2" "$3" "$4"
+  pcp_mode_bar
+  pcp_copyright
+  echo '</body>'
+  echo '</html>'
 }
 
 # -------------------------------------------------------------- fieldset bits
@@ -326,6 +394,16 @@ pcp_load_config() {
   SL_CLOSE=$(pcp_clean_value "${SL_CLOSE:-}")
   SL_BUFFERS=$(pcp_clean_value "${SL_BUFFERS:-}")
   SMB_NAME=$(pcp_clean_value "${SMB_NAME:-}")
+  pcp_get_theme
+}
+
+pcp_squeezelite_cmdline() {
+  # The full effective squeezelite command line (pCP shows the "Squeezelite
+  # command string" at the top of its settings fieldset). Mirrors slstart.sh:
+  # squeezelite -o <out> -n <name> -s <server> <extra args>.
+  name="${PLAYER_NAME:-}"
+  [ -n "$name" ] || name=$(pcp_default_player_name)
+  printf '%s -o %s -n %s -s %s %s' "$SQ_BIN" "${OUTPUT_DEVICE:-default}" "$name" "${SERVER_IP:-}" "${EXTRA_ARGS:-}"
 }
 
 pcp_compose_extra_args() {
@@ -353,6 +431,7 @@ pcp_compose_extra_args() {
 }
 
 pcp_write_config() {
+  [ "$THEME" = "Dark" ] || THEME=Light
   cat > "$CONFIG" <<CFGEOF
 # Defaults for squeezelite (A20-OLinuXino-MICRO player)
 # Managed by the A20 MICRO web UI (cgi-bin pages)
@@ -380,6 +459,9 @@ SL_BUFFERS="$SL_BUFFERS"
 
 # Samba share name for the music card (Main page "Music Card Share")
 SMB_NAME="$SMB_NAME"
+
+# Web UI theme: Light (default) or Dark (ui look only, not used by squeezelite)
+THEME="$THEME"
 CFGEOF
 }
 
@@ -392,6 +474,19 @@ pcp_get_status() {
   st=$(systemctl is-active squeezelite 2>/dev/null)
   [ -n "$st" ] || st=unknown
   echo "$st"
+}
+
+pcp_indicator_html() {
+  # pCP's running/not-running glyph for the narrow indicator cell
+  # (pcp_green_tick / pcp_red_cross: HEAVY_CHECK_MARK / HEAVY_BALLOT_X with
+  # the indicator_green / indicator_red classes from piCorePlayer.css).
+  st="$1"
+  case "$st" in
+    active|reachable|running)
+      echo '<p class="indicator_green">&#10004;</p>' ;;
+    *)
+      echo '<p class="indicator_red">&#10008;</p>' ;;
+  esac
 }
 
 pcp_status_html() {
@@ -521,11 +616,40 @@ pcp_player_tabs() {
   # tab. Rendered server-side - no JavaScript needed. The active tab (this
   # box's own IP) gets the tab7a style, like pCP. Names are clipped at 20
   # chars and HTML-stripped, mirroring pCP's playerstabs.cgi.
+  #
+  # Player tabs come from TWO sources, exactly like pCP's playerstabs.cgi:
+  # 1. LMS "players" list (model=squeezelite, firmware ~ pCP$) via
+  #    pcp_lms_players_list.
+  # 2. pCP's own discovery daemon (pcpd, UDP 50435) via pCP's pcpd_cli -p -t 1
+  #    (NAME,IP,1 lines) - this finds pCP boards whose squeezelite is not
+  #    connected to our LMS (verified live 2026-12-29: Kitchen 10.1.1.63's
+  #    squeezelite was down but Patio and 10.1.1.30 still showed it).
+  # IPs already listed from LMS are skipped in the discovery pass (pCP does
+  # the same grep-dedupe). pcpd_cli is optional: no binary -> LMS tabs only.
   echo '<!-- Start of player tabs toolbar -->'
   echo '<p style="margin-top: -12px;">'
-  echo ' <a class="tab20" href="https://www.picoreplayer.org/main_about.shtml" title="Help" target="_blank">Help &#8599;</a>'
+  echo ' <a class="tab20" href="/cgi-bin/about.cgi" title="Help">Help</a>'
   myips=" $(hostname -I 2>/dev/null) "
-  pcp_lms_players_list | while IFS="$(printf '\t')" read -r name ip fw; do
+  # Build the combined candidate list: LMS entries first (they win the
+  # dedupe), then pcpd-discovered entries. One awk pass drops repeated IPs
+  # and keeps document order, like pCP's playerstabs.cgi dedupe.
+  tabs=$(
+    pcp_lms_players_list | while IFS="$(printf '\t')" read -r name ip fw; do
+      [ -n "$ip" ] || continue
+      printf '%s\t%s\tlms\n' "$name" "$ip"
+    done
+    if [ -x /usr/local/bin/pcpd_cli ]; then
+      pcpd_list=$(timeout 3 /usr/local/bin/pcpd_cli -p -t 1 2>/dev/null)
+      printf '%s\n' "$pcpd_list" | while IFS=',' read -r dname dip rest; do
+        case "$dip" in *.*) ;; *) continue ;; esac
+        case "$dname" in *[!A-Za-z0-9._-]*) continue ;; esac
+        [ -n "$dname" ] || continue
+        printf '%s\t%s\tpcpd\n' "$dname" "$dip"
+      done
+    fi
+  )
+  printf '%s\n' "$tabs" | awk -F'\t' '$2 != "" && !seen[$2]++' | \
+  while IFS="$(printf '\t')" read -r name ip src; do
     st=tab7
     case "$myips" in *" $ip "*) st=tab7a ;; esac
     short=$(printf '%s' "$name" | cut -c 1-20)
@@ -858,6 +982,11 @@ pcp_do_system_actions() {
     restart)
       systemctl restart squeezelite 2>/dev/null
       return 0 ;;
+    stop_player)
+      # pCP Main > Additional functions "Stop Squeezelite": stop the service.
+      # Bring it back with "Restart player" (status row then shows not running).
+      systemctl stop squeezelite 2>/dev/null
+      return 0 ;;
     reboot)
       ( sleep 2; systemctl reboot 2>/dev/null || /sbin/reboot ) &
       return 0 ;;
@@ -1132,7 +1261,10 @@ pcp_auth_login_page() {
 
 pcp_auth_gate() {
   # Renders the login form and exits when a password is set and the session
-  # cookie is missing/wrong.
+  # cookie is missing/wrong. CGI only: busybox httpd always sets
+  # GATEWAY_INTERFACE; CLI tools (e.g. /usr/local/bin/pcp) source this lib and
+  # must NOT get the login page printed at them.
+  [ -n "$GATEWAY_INTERFACE" ] || return 0
   [ "$A20_AUTH_SKIP" = "1" ] && return 0
   pcp_auth_load || return 0
   case "${HTTP_COOKIE:-}" in

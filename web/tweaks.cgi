@@ -27,6 +27,18 @@ if [ -n "$FRM_action" ]; then
       pcp_set_cpu_pin off
       pcp_redirect "/cgi-bin/tweaks.cgi?cpu=1"
       ;;
+    theme_light)
+      pcp_load_config
+      THEME=Light
+      pcp_write_config
+      pcp_redirect "/cgi-bin/tweaks.cgi?theme=1"
+      ;;
+    theme_dark)
+      pcp_load_config
+      THEME=Dark
+      pcp_write_config
+      pcp_redirect "/cgi-bin/tweaks.cgi?theme=1"
+      ;;
   esac
 fi
 
@@ -174,6 +186,28 @@ pcp_row_end
 echo '   <p>taskset mask of the squeezelite process (0,1 = both cores, 1 = core 1 only)</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="cpu_pin_on">Pin to core 1</button> <button type="submit" name="action" value="cpu_pin_off">Off (all cores)</button>'
+pcp_table_end
+echo '</form>'
+
+# Web UI theme (pCP: THEME=Light/Dark -> Dark.css link in the page head; the
+# footer tab on every page toggles the same setting).
+theme_msg=""
+[ "$FRM_theme" = "1" ] && theme_msg="<p style=\"color:#008800;\">Theme applied.</p>"
+echo '<form method="post" action="/cgi-bin/tweaks.cgi">'
+pcp_table_top "Web UI Theme"
+echo "$theme_msg"
+pcp_row_start even
+echo '   <p>Current theme</p>'
+pcp_row_mid
+if [ "$THEME" = "Dark" ]; then
+  echo '   <p>Dark - Dark.css overrides on top of the pCP stylesheet</p>'
+else
+  echo '   <p>Light (default)</p>'
+fi
+pcp_row_end
+echo '   <p>also toggled from the "Theme" tab at the bottom of every page</p>'
+pcp_row_close
+pcp_buttons_row '<button type="submit" name="action" value="theme_light">Light</button> <button type="submit" name="action" value="theme_dark">Dark</button>'
 pcp_table_end
 echo '</form>'
 

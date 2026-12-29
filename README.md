@@ -18,50 +18,37 @@ A20-OLinuXino-MICRO ──Ethernet / USB WiFi──> Lyrion Media Server (LMS)
         └─ optional local LMS on the board itself (port 9000)
 ```
 
-## What's new in image 7 (2026-12-28)
+## What's new in image 8 (2026-12-29)
 
-- **Backup & Restore** (Main > Config pages > Backup & Restore): downloads a
-  `tar.gz` of the player configuration (squeezelite settings, SMB name,
-  timezone/NTP, CPU pinning, UI password hash, NetworkManager profiles
-  including the WiFi password, LMS prefs). Restore happens in the browser
-  (base64, nothing uploaded), validates every archive member against a strict
-  whitelist, and re-applies the affected services.
-- **Web UI Password** (Main > Config pages > UI Password): optional login
-  (off by default). Salted SHA-512 crypt hash in `/etc/a20-ui-auth` (root
-  0600, never in the image); HttpOnly session cookie (30 days). Forgotten
-  password: SSH in and `rm /etc/a20-ui-auth`.
-- **Speaker Test** (Squeezelite Settings): plays a short bounded 440 Hz tone
-  on the configured output device, restarts squeezelite afterwards, shows the
-  `speaker-test` output.
-- **CPU Pinning** (Tweaks): "Pin to core 1" writes a systemd drop-in
-  (`CPUAffinity=1`) for squeezelite; "Off (all cores)" removes it. Shows the
-  running affinity.
-- **WiFi scan-picker** (Network Settings): scans with `nmcli`, lists SSIDs
-  strongest first, "Use" fills the SSID field.
-- **Fix:** URL `%XX` decoding rewritten in awk (dash's `printf %b` has no
-  `\xHH`), which also repairs restore uploads and the login `next` target.
-- **LMS is off by default:** the local Lyrion server is installed but not
-  started or enabled at boot — the board is a player-only out of the box.
-  Enable it on the Lyrion tab on the one board that should be the server.
-- **piCorePlayer cross-compatibility:** every page opens with pCP's top
-  toolbar — Help tab, one tab per detected pCP player (same filter as pCP's
-  `playerstabs.cgi`), and the LMS version tab. The board also appears **in
-  other pCP boxes' player lists**: the squeezelite helo firmware literal is
-  patched in place to `v2.0.0-pCP` (pCP only lists players whose firmware
-  ends with pCP; the actual build stays 2.0.0-1612).
-- **Distinct default player name:** `Olimex-pCP-<last 4 hex of the MAC>`
-  (e.g. `Olimex-pCP-908F`) instead of a fixed name on every card — several
-  boards never collide on one LMS. Override on Squeezelite Settings.
-- **Controls bar:** a single clean row of 6 buttons — Volume Up/Down,
-  Previous, Next, Play, Stop — shown above the banner on **every** page
-  (not just Main). Random, Mute and Unmute were dropped (the old 9 buttons
-  wrapped and overlapped); mute/unmute stays available from LMS itself and
-  the volume row still shows "(muted)".
+- **Light/Dark theme** (piCorePlayer model, no JavaScript): a **Light/Dark
+  Theme** tab in the footer of every page toggles the theme; Tweaks has a
+  "Web UI Theme" fieldset with the same choice. The choice is saved and
+  survives reboots.
+- **`pcp` command-line tool** (SSH): mirrors piCorePlayer's
+  [pcp CLI](https://docs.picoreplayer.org/information/pcp_cli/) — see
+  [Command line](#command-line-ssh) below.
+- **piCorePlayer parity round** (page-by-page audit against pCP 11.1.0):
+  the **Random** button is back in the controls bar (7 buttons, one clean
+  row), status rows show pCP's ✔/✘ glyphs, Main gained **Update Squeezelite**,
+  **Diagnostics** and **Stop** rows, Squeezelite Settings shows the effective
+  **command string**, Diagnostics sections are pCP-style buttons, every nav
+  tab has a tooltip and the banner links to About.
+- **Deeper pCP discovery:** the player tabs now also list pCP boxes whose
+  squeezelite is not currently connected to the LMS (pCP's own `pcpd_cli`
+  discovery client, UDP 50435 — same source pCP's `playerstabs.cgi` uses).
+- **piCorePlayer-style favicon** and the pCP warranty/copyright footer on
+  every page.
 
-Image 6 brought the piCorePlayer-style layout (top controls bar, pCP-format
-footer, Lyrion tab, slot-for-slot nav), piCorePlayer server detection and a
-static-IP rollback fix. Image 5 added the baked-in LMS, SD music card
-handling, Samba sharing and NetworkManager WiFi. All of it is still here.
+Image 7 (2026-12-28) added Backup & Restore (browser-side restore with a
+strict archive whitelist), the optional Web UI Password, Speaker Test, CPU
+pinning, the WiFi scan-picker, piCorePlayer cross-compatibility (player tabs
+on every page + `v2.0.0-pCP` firmware patch so real pCP boxes list this
+player), the `Olimex-pCP-<mac>` default name, the 6-button controls bar on
+every page, and LMS-off-by-default. Image 6 brought the piCorePlayer-style
+layout (top controls bar, pCP-format footer, Lyrion tab, slot-for-slot nav),
+piCorePlayer server detection and a static-IP rollback fix. Image 5 added the
+baked-in LMS, SD music card handling, Samba sharing and NetworkManager WiFi.
+All of it is still here.
 
 ## Features
 
@@ -70,11 +57,28 @@ handling, Samba sharing and NetworkManager WiFi. All of it is still here.
 | **Main** | Controls bar above the banner on every page (Volume Up/Down, Previous/Next, Play, Stop), player info (name, LMS server + link, status, mode/track, volume, output), volume ±5, **Restart player / Reboot / Shutdown / Expand rootfs**, Config pages links, system info (CPU temp, uptime, memory, disk, IP/MAC), **Music Card Share (SMB)** on/off + share name, **Date & Time** (timezone, NTP servers, NTP on/off) |
 | **Squeezelite Settings** | Player name, LMS server IP, output-device dropdown, extra arguments with help and **Restore default**, **Speaker Test**, squeezelite self-update from SourceForge (armhf, integrity-checked) |
 | **Network Settings** | Wired DHCP or static IP with a **3-minute automatic rollback**, WiFi (SSID/PSK, **Scan for networks** picker), current-network info |
-| **Tweaks** | ALSA buffer/period, idle close (`-C`), buffers (`-b`), max sample rate, codecs, log level, **CPU pinning**, "Devices seen" list with descriptions, mixer controls (`squeezelite -L`) |
+| **Tweaks** | ALSA buffer/period, idle close (`-C`), buffers (`-b`), max sample rate, codecs, log level, **CPU pinning**, **Web UI Theme (Light/Dark)**, "Devices seen" list with descriptions, mixer controls (`squeezelite -L`) |
 | **Diagnostics** | Live summary, squeezelite status/log, audio devices, kernel audio messages, network, web server log, update log, system |
 | **Lyrion** | Local LMS status + version, start at boot, LMS interface links, Start/Stop/Restart, enable/disable at boot, Rescan library |
 | **About** | Versions (image, kernel, squeezelite, busybox), LMS link, option docs links, credits, security note |
 | **Config pages** (from Main) | **Backup & Restore**, **UI Password** |
+
+## Command line (SSH)
+
+The image ships a pCP-style `pcp` tool at `/usr/local/bin/pcp`, mirroring
+piCorePlayer's [pcp CLI](https://docs.picoreplayer.org/information/pcp_cli/):
+
+```
+pcp play | pause | stop | next | prev | rand      # transport (via LMS)
+pcp up | down | volume 50                         # volume
+pcp power on | off                                # player power
+pcp mode                                          # current play mode
+pcp rescan | wipecache                            # LMS library
+pcp sls | slk | slr | sl                          # squeezelite start/kill/restart/status
+pcp rb | sd                                       # reboot / shutdown
+pcp bu                                            # config backup (same archive as the web UI)
+pcp help
+```
 
 ## Quick start
 

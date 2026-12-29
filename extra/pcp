@@ -1,0 +1,87 @@
+#!/bin/sh
+# pcp - basic piCorePlayer-style CLI for the A20 MICRO player (SSH users).
+# Mirrors the pCP command set documented at
+# https://docs.picoreplayer.org/information/pcp_cli/ using the same library
+# the web UI runs on. Supported here:
+#   play pause stop next prev rand | up down volume [0-100] | power on|off
+#   mode | rescan wipecache
+#   sls slk slr sl (squeezelite start/kill/restart/status)
+#   rb sd (reboot / shutdown)   bu (write a config backup tar.gz)
+# pCP's leds/d0/d1/ic/kj/bs/br are not implemented (no pCP LED control,
+# no TinyCore image tools on this Debian image).
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+LIB=/var/www/squeezelite/cgi-bin/pcp_lib.sh
+[ -r "$LIB" ] || { echo "pcp: $LIB not found (web UI not installed?)"; exit 1; }
+# not a CGI: keep pcp_lib.sh's auth gate out of CLI output
+GATEWAY_INTERFACE=""
+export GATEWAY_INTERFACE
+. "$LIB"
+pcp_load_config
+
+usage() {
+  cat <<'EOF'
+Basic A20 MICRO CLI (pCP-style)
+-------------------------------
+ Squeezelite/LMS
+ - pcp play|pause|stop   : transport
+ - pcp next|prev         : next/previous track
+ - pcp rand              : generate random playlist
+ - pcp up|down           : volume up/down 5
+ - pcp volume [0-100]    : set volume
+ - pcp power [on|off]    : LMS power on/off for this player
+ - pcp mode              : current play mode
+ - pcp rescan            : look for new and changed media files
+ - pcp wipecache         : clear LMS library and rescan
+ Squeezelite service
+ - pcp sls / slk / slr   : squeezelite start / stop / restart
+ - pcp sl                : squeezelite status
+ System
+ - pcp rb                : reboot
+ - pcp sd                : shutdown
+ - pcp bu                : write a config backup to /var/local
+EOF
+}
+
+lms() {  # lms <command> [json-fragment]
+  pcp_lms_query "$1" "$2" >/dev/null 2>&1
+}
+
+cmd="${1:-}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  play|pause|stop)     lms "$cmd" "" ;;
+  next)                lms button '"jump_fwd"' ;;
+  prev)                lms button '"jump_rew"' ;;
+  rand)                lms randomplay tracks ;;
+  up)                  v=$(pcp_get_lms_volume); [ -n "$v" ] || v=0
+                       pcp_set_lms_volume $((v + 5)) ;;
+  down)                v=$(pcp_get_lms_volume); [ -n "$v" ] || v=0
+                       pcp_set_lms_volume $((v - 5)) ;;
+  volume)              if [ -n "$1" ]; then pcp_set_lms_volume "$1"
+                       else echo "volume: $(pcp_get_lms_volume)"; fi ;;
+  power)               case "$1" in on) lms power '"1"' ;; off) lms power '"0"' ;;
+                       *) echo "power: $(pcp_json_val "$(pcp_lms_query power '"?"')" _power)" ;;
+                       esac ;;
+  mode)                m=$(pcp_get_lms_mode); echo "mode: ${m:--}" ;;
+  rescan)              lms rescan "" ;;
+  wipecache)           lms wipecache "" ;;
+  sls)                 systemctl start squeezelite ;;
+  slk)                 systemctl stop squeezelite ;;
+  slr)                 systemctl restart squeezelite ;;
+  sl)                  echo "squeezelite: $(systemctl is-active squeezelite 2>/dev/null)"
+                       echo "mode: $(pcp_get_lms_mode)"
+                       echo "volume: $(pcp_get_lms_volume)" ;;
+  rb)                  echo "rebooting..."
+                       ( sleep 1; systemctl reboot 2>/dev/null || /sbin/reboot ) & ;;
+  sd)                  echo "shutting down..."
+                       ( sleep 1; systemctl poweroff 2>/dev/null || /sbin/poweroff ) & ;;
+  bu)                  ts=$(date '+%Y%m%d-%H%M' 2>/dev/null)
+                       out="/var/local/a20-config-backup-${ts}.tar.gz"
+                       mkdir -p /var/local
+                       if pcp_backup_create "/tmp/a20cli-backup.$$" "$out"; then
+                         echo "backup written: $out"
+                       else
+                         echo "backup FAILED"; exit 1
+                       fi ;;
+  help|-h|--help|'')   usage ;;
+  *)                   echo "pcp: unknown command '$cmd'"; usage; exit 1 ;;
+esac

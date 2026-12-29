@@ -67,23 +67,32 @@ fi
 
 pcp_page_start "Squeezelite Settings" squeezelite
 
+cmdline=$(pcp_squeezelite_cmdline | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')
 echo '<form method="post" action="/cgi-bin/squeezelite.cgi">'
 pcp_table_top "Squeezelite Settings"
+# pCP shows the effective command string as the first row of the fieldset.
 pcp_row_start even
+echo '   <p>Squeezelite command string</p>'
+pcp_row_mid
+echo "   <p>$cmdline</p>"
+pcp_row_end
+echo '   <p>the exact command the player service runs (slstart.sh)</p>'
+pcp_row_close
+pcp_row_start odd
 echo '   <p>Player name</p>'
 pcp_row_mid
 echo "   <input class=\"large15\" type=\"text\" name=\"name\" value=\"$PLAYER_NAME\">"
 pcp_row_end
 echo '   <p>Specify the player name (-n). Default when empty: Olimex-pCP-&lt;last 4 of the board MAC&gt; (e.g. Olimex-pCP-908F), so several boards never collide on one server</p>'
 pcp_row_close
-pcp_row_start odd
+pcp_row_start even
 echo '   <p>LMS server IP</p>'
 pcp_row_mid
 echo "   <input class=\"large15\" type=\"text\" name=\"server\" value=\"$SERVER_IP\">"
 pcp_row_end
 echo "   <p>Lyrion Media Server IP (-s). Currently $(pcp_status_html "$lms_st") - <a href=\"http://$SERVER_IP:9000/\" target=\"_blank\">open LMS</a></p>"
 pcp_row_close
-pcp_row_start even
+pcp_row_start odd
 echo '   <p>Output device</p>'
 pcp_row_mid
 echo "   <select class=\"large16\" name=\"output\">$options</select>"
@@ -94,14 +103,14 @@ else
   echo "   <p>$devcount device(s) found (-o)</p>"
 fi
 pcp_row_close
-pcp_row_start odd
+pcp_row_start even
 echo '   <p>Extra arguments</p>'
 pcp_row_mid
 echo "   <input class=\"large15\" type=\"text\" name=\"extra\" value=\"$EXTRA_ARGS\">"
 pcp_row_end
 echo '   <p>Extra command-line options ADDED to squeezelite. Default = EMPTY, which means the built-in defaults (ALSA buffer/period 80:4, all codecs, LMS-controlled volume). Normally filled by the Tweaks page; examples: -a 200:4::1: -r 96000 -C 5. "Restore default" clears this AND the Tweaks fields, then restarts the player.</p>'
 pcp_row_close
-pcp_row_start even
+pcp_row_start odd
 echo '   <p>Status</p>'
 pcp_row_mid
 echo "   <p>$(pcp_status_html "$status")</p>"

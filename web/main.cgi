@@ -14,6 +14,24 @@ if [ -n "$FRM_action" ]; then
     lms_stop)  pcp_lms_query stop   '' >/dev/null 2>&1; did_action=1 ;;
     lms_prev)  pcp_lms_query button '"jump_rew"' >/dev/null 2>&1; did_action=1 ;;
     lms_next)  pcp_lms_query button '"jump_fwd"' >/dev/null 2>&1; did_action=1 ;;
+    lms_random) pcp_lms_query randomplay tracks >/dev/null 2>&1; did_action=1 ;;
+    update_sl)
+      # pCP Main "Update Squeezelite Extensions" row -> same updater as the
+      # Squeezelite Settings page; land there for the log banner.
+      pcp_load_config
+      systemctl start squeezelite-web >/dev/null 2>&1 || true
+      /usr/local/bin/slupdate.sh >/dev/null 2>&1 &
+      sleep 1
+      pcp_redirect "/cgi-bin/squeezelite.cgi?updated=1"
+      ;;
+    goto_diag)
+      pcp_redirect "/cgi-bin/diagnostics.cgi"
+      ;;
+    goto_backup)
+      # pCP Main > Additional functions has a [Backup] button (its backup
+      # writes to the SD card; ours downloads a config archive).
+      pcp_redirect "/cgi-bin/backup.cgi"
+      ;;
     vol_up)
       v=$(pcp_get_lms_volume); [ -n "$v" ] || v=0
       v=$((v + 5)); pcp_set_lms_volume "$v"; did_action=1 ;;
@@ -102,9 +120,9 @@ echo '<form method="post" action="/cgi-bin/main.cgi">'
 pcp_table_top "Main player functions"
 # Indicator rows in the pCP style: tick/cross in the narrow cell, text right.
 pcp_row_start even
-echo "   <p style=\"text-align:center;\">$(pcp_status_html "$status")</p>"
+echo "$(pcp_indicator_html "$status")"
 pcp_row_mid
-echo "   <p>Squeezelite is $status</p>"
+echo "   <p>Squeezelite is $(pcp_status_html "$status")</p>"
 pcp_row_end
 echo '   <p>systemd service: squeezelite</p>'
 pcp_row_close
@@ -144,12 +162,34 @@ echo "   <p>$OUTPUT_DEVICE</p>"
 pcp_row_end
 echo '   <p>ALSA device (-o)</p>'
 pcp_row_close
+# pCP Main also carries Update Squeezelite Extensions + Diagnostics here.
+pcp_row_start even
+echo '   <p><button type="submit" name="action" value="update_sl">Update</button></p>'
+pcp_row_mid
+echo '   <p>Update Squeezelite</p>'
+pcp_row_end
+echo "   <p>update the squeezelite binary from SourceForge (armhf) - version $(pcp_get_squeezelite_version)</p>"
+pcp_row_close
+pcp_row_start odd
+echo '   <p><button type="submit" name="action" value="goto_diag">Diagnostics</button></p>'
+pcp_row_mid
+echo '   <p>Go to Diagnostics page</p>'
+pcp_row_end
+echo '   <p>player status, logs, audio devices, network, system</p>'
+pcp_row_close
+pcp_row_start even
+echo '   <p><button type="submit" name="action" value="goto_backup">Backup</button></p>'
+pcp_row_mid
+echo '   <p>Backup your changes</p>'
+pcp_row_end
+echo '   <p>download a config archive (tar.gz of every setting) - Backup &amp; Restore page</p>'
+pcp_row_close
 pcp_table_end
 echo '</form>'
 
 echo '<form method="post" action="/cgi-bin/main.cgi">'
 pcp_table_top "Additional functions"
-pcp_buttons_row '<button type="submit" name="action" value="restart">Restart player</button> <button type="submit" name="action" value="reboot">Reboot</button> <button type="submit" name="action" value="shutdown">Shutdown</button> <button type="submit" name="action" value="expandfs">Expand rootfs</button>'
+pcp_buttons_row '<button type="submit" name="action" value="restart">Restart player</button> <button type="submit" name="action" value="stop_player">Stop</button> <button type="submit" name="action" value="reboot">Reboot</button> <button type="submit" name="action" value="shutdown">Shutdown</button> <button type="submit" name="action" value="expandfs">Expand rootfs</button>'
 pcp_row_start even
 echo '   <p>Config pages</p>'
 pcp_row_mid

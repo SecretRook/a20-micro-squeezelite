@@ -10,6 +10,7 @@ OUT = WORK / 'rootfs.tar.gz'
 SQ = WORK / 'squeezelite' / 'extract' / 'squeezelite'
 PCP_ASSETS = WORK / 'pcp-assets'
 WEB = WORK / 'web'
+EXTRA = WORK / 'extra'
 
 ROOT_PASSWORD_HASH = '$6$2n94IUGV2EW2lUHd$gleeUMzLsnG0Nz9LY62.cY2pdsUjzScscKiFjhCSZ9ex.ohNl4ETxt0slSGVozodLBwEeGXRj7fNzVcXcGDh.0'  # 'a20micro'
 
@@ -38,6 +39,9 @@ SL_CODECS=""
 SL_LOGLEVEL=""
 SL_CLOSE=""
 SL_BUFFERS=""
+
+# Web UI theme: Light (default) or Dark (Tweaks page / footer tab toggle)
+THEME="Light"
 '''
 
 systemd_unit = '''[Unit]
@@ -706,6 +710,22 @@ with tarfile.open(OUT, mode='w:gz', compresslevel=6) as tf:
     add_from_file('/usr/local/bin/slstart.sh', WORK / 'slstart.sh', 0o755)
     add_from_file('/usr/local/bin/slupdate.sh', WEB / 'slupdate.sh', 0o755)
     add_from_file('/usr/local/bin/ipissue.sh', WEB / 'ipissue.sh', 0o755)
+    # pCP's discovery client (from the pCP 11.1.0 image, armhf). pcp_player_tabs
+    # runs it to find OTHER pCP boards whose squeezelite is not on our LMS
+    # (same source pCP's playerstabs.cgi uses; verified live 2026-12-29 -
+    # Kitchen 10.1.1.63 shows up via discovery while absent from the LMS list).
+    # pcpd_cli has an unused NEEDED on libcurl.so.4 -> satisfy the loader with
+    # a symlink to an installed lib (proven live; pcpd_cli imports no curl
+    # symbols). The pcpd RESPONDER itself is NOT shipped: it segfaults on this
+    # board (rc=139) and is only needed for OTHER boards to discover us when
+    # our squeezelite is stopped - they already see us via LMS.
+    add_from_file('/usr/local/bin/pcpd_cli', EXTRA / 'pcpd_cli', 0o755)
+    add_symlink('/usr/lib/arm-linux-gnueabihf/libcurl.so.4',
+                '/lib/arm-linux-gnueabihf/libz.so.1')
+    # pcp CLI (docs.picoreplayer.org/information/pcp_cli/ parity): pCP-style
+    # commands for SSH users (play/volume/rescan/rb/sd/bu/...), running on the
+    # same pcp_lib.sh the web UI uses.
+    add_from_file('/usr/local/bin/pcp', EXTRA / 'pcp', 0o755)
 
     # --- web UI
     add_from_bytes('/var/www/squeezelite/index.html', index_html.encode(), 0o644)
@@ -714,10 +734,11 @@ with tarfile.open(OUT, mode='w:gz', compresslevel=6) as tf:
     add_from_file('/var/www/squeezelite/css/Dark.css', PCP_ASSETS / 'css' / 'Dark.css', 0o644)
     add_from_file('/var/www/squeezelite/images/olimex-header.jpg', WEB / 'olimex-header.jpg', 0o644)
     add_from_file('/var/www/squeezelite/images/lyrion.png', WEB / 'lyrion.png', 0o644)
+    add_from_file('/var/www/squeezelite/images/favicon.png', WEB / 'favicon.png', 0o644)
     add_from_file('/var/www/squeezelite/cgi-bin/pcp_lib.sh', WEB / 'pcp_lib.sh', 0o644)
     for page in ('main.cgi', 'squeezelite.cgi', 'tweaks.cgi', 'network.cgi',
                  'diagnostics.cgi', 'lms.cgi', 'about.cgi', 'index.cgi',
-                 'backup.cgi', 'security.cgi', 'login.cgi'):
+                 'backup.cgi', 'security.cgi', 'login.cgi', 'theme.cgi'):
         add_from_file(f'/var/www/squeezelite/cgi-bin/{page}', WEB / page, 0o755)
 
     # ================= IMAGE 5: LMS + SD/SMB/WiFi =================

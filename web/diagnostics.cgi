@@ -96,10 +96,16 @@ status=$(pcp_get_status)
 
 pcp_page_start "Diagnostics" diagnostics
 
-pcp_table_top "Diagnostics"
-pcp_row_start even
-echo '   <p>Section</p>'
-pcp_row_mid
+# pCP-style secondary nav for the diagnostic sections (pCP's diagnostics.cgi
+# has a nav7 button row: Main Page / Diagnostics / RPi / Network / Boot /
+# Sound / Logs). We have 9 sections -> pCP's own nav9 class (9 x 103px =
+# 927px, one row inside the 956px container).
+cat <<'DIAGNAV'
+<table class="navigation">
+ <tr>
+  <td>
+   <p>
+DIAGNAV
 for v in summary slstatus sllog audio dmesg network web update system; do
   case "$v" in
     slstatus) lbl="squeezelite status" ;;
@@ -113,15 +119,18 @@ for v in summary slstatus sllog audio dmesg network web update system; do
     summary)  lbl="summary" ;;
   esac
   if [ "$v" = "$view" ]; then
-    echo "   <p><a href=\"/cgi-bin/diagnostics.cgi?view=$v\"><b>$lbl</b></a></p>"
+    cls="nav9a"
   else
-    echo "   <p><a href=\"/cgi-bin/diagnostics.cgi?view=$v\">$lbl</a></p>"
+    cls="nav9"
   fi
+  echo "    <a class=\"$cls\" href=\"/cgi-bin/diagnostics.cgi?view=$v\">$lbl</a>"
 done
-pcp_row_end
-echo '   <p>Choose a section</p>'
-pcp_row_close
-pcp_table_end
+cat <<'DIAGNAVEND'
+   </p>
+  </td>
+ </tr>
+</table>
+DIAGNAVEND
 
 out=$(run_view "$view")
 echo '<table class="bggrey">'

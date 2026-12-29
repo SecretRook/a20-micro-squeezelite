@@ -13,6 +13,8 @@ this project:
 - `build/build_final.py` — splices the bootloader area and the new rootfs
 - `build/slstart.sh` — squeezelite command-line launcher (installed to `/usr/local/bin`)
 - `web/` — every web UI page + assets
+- `extra/` — binaries that ship as-is: `pcp` (pCP-style CLI) and `pcpd_cli`
+  (piCorePlayer UDP-50435 discovery client, both armhf)
 - `pcp-assets/css/` — piCorePlayer 11.1.0 stylesheets
 
 Everything else is third-party and is **not** in the repo. `build_tar.py`
@@ -24,7 +26,7 @@ script):
 | `A20-OLinuXino-bookworm-minimal-20261125-115700.img` | Olimex base image (rootfs source + first 10 MiB U-Boot) | [Olimex wiki](https://www.olimex.com/wiki/A20-OLinuXino-MICRO) |
 | `squeezelite/extract/squeezelite` | squeezelite 2.0.0-1612 armhf binary | [Ralphy's SourceForge builds](https://sourceforge.net/projects/lmsclients/files/squeezelite/) |
 | `slstart.sh` | copy of `build/slstart.sh` | this repo |
-| `web/`, `pcp-assets/` | copy of the repo directories | this repo |
+| `web/`, `pcp-assets/`, `extra/` | copy of the repo directories | this repo |
 | `lms_extract/data.tar` | Lyrion Media Server 9.1.1 armhf `.deb` unpacked `data.tar` (the script keeps only what LMS needs: the armhf arch tree + pure-perl `CPAN/` modules, drops docs/other CPU archs) | [Lyrion downloads](https://lyrion.org/downloads/) |
 | `lms_perl/` | perl XS runtime libs copied out of the same LMS `.deb` (207 files) | same `.deb` |
 | `lms_unit_patched.service` | `lyrionmusicserver.service` from the `.deb` with `User=` changed to the service user (the script LF-normalizes it, forces `User=squeezeboxserver` and injects the `wait-clock.sh` `ExecStartPre`) | same `.deb` |

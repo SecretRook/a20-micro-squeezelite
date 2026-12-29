@@ -60,9 +60,9 @@ pcp_page_start "Lyrion" lms
 echo '<form method="post" action="/cgi-bin/lms.cgi">'
 pcp_table_top "Lyrion Media Server (LMS) operations"
 pcp_row_start even
-echo "   <p style=\"text-align:center;\">$lms_svc_html</p>"
+echo "$(pcp_indicator_html "$lms_svc_state")"
 pcp_row_mid
-echo '   <p>Local Lyrion Music Server (optional, port 9000)</p>'
+echo '   <p>Local Lyrion Music Server (optional, port 9000) - '"$(pcp_status_html "$lms_svc_state")"'</p>'
 pcp_row_end
 echo '   <p>the board is a PLAYER by default - only one server is needed on the LAN</p>'
 pcp_row_close
