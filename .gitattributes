@@ -1,0 +1,5 @@
+# Byte-exact checkout: everything here (shell CGIs, the armhf binaries in
+# extra/, staged system files) is consumed by the Linux image builder, so
+# no line-ending conversion on checkout or commit. Shell scripts with CRLF
+# break busybox/POSIX sh.
+* -text
