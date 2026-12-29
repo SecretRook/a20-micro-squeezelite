@@ -39,8 +39,14 @@ A20-OLinuXino-MICRO ──Ethernet / USB WiFi──> Lyrion Media Server (LMS)
 - **piCorePlayer-style favicon** and the pCP warranty/copyright footer on
   every page.
 
-### In the source tree after image 8 (next image)
+### In the source tree after image 8 (image 9, next image)
 
+- **Boot auto-start** (Tweaks > Auto Start): at boot, play one top-level LMS
+  favourite or send an LMS CLI command (e.g. `randomplay tracks` or
+  `playlist play http://...`) once LMS reports the player connected — up to 5
+  tries, 1 s apart, logged to `/var/log/a20-autostart.log`. Enabling one
+  disables the other; Save/Test/Clear work from the Tweaks page. The saved
+  values are sanitized and never evaluated by a shell.
 - **First-boot Setup Wizard** (`wizard.cgi`): a freshly flashed card sends
   every page to one guided form until setup is finished — player name
   (prefilled `Olimex-pCP-<mac>`), **LMS server IP**, timezone, Light/Dark
@@ -78,7 +84,7 @@ All of it is still here.
 | **Main** | Controls bar above the banner on every page (Volume Up/Down, Previous/Next, Play, Stop), player info (name, LMS server + link, status, mode/track, volume, output), volume ±5, **Restart player / Reboot / Shutdown / Expand rootfs**, Config pages links, system info (CPU temp, uptime, memory, disk, IP/MAC), **Music Card Share (SMB)** on/off + share name, **Date & Time** (timezone, NTP servers, NTP on/off) |
 | **Squeezelite Settings** | Player name, LMS server IP, output-device dropdown, extra arguments with help and **Restore default**, **Speaker Test**, squeezelite self-update from SourceForge (armhf, integrity-checked) |
 | **Network Settings** | Wired DHCP or static IP with a **3-minute automatic rollback**, WiFi (SSID/PSK, **Scan for networks** picker), current-network info, **System Hostname** setter |
-| **Tweaks** | ALSA buffer/period, idle close (`-C`), buffers (`-b`), max sample rate, codecs, log level, **CPU pinning**, **Web UI Theme (Light/Dark)**, **Display Options** (hide player tabs / controls bar / footer), "Devices seen" list with descriptions, mixer controls (`squeezelite -L`) |
+| **Tweaks** | ALSA buffer/period, idle close (`-C`), buffers (`-b`), max sample rate, codecs, log level, **CPU pinning**, **Web UI Theme (Light/Dark)**, **Display Options** (hide player tabs / controls bar / footer), **Auto Start** (boot favourite / LMS CLI command), "Devices seen" list with descriptions, mixer controls (`squeezelite -L`) |
 | **Diagnostics** | Live summary, squeezelite status/log, audio devices, kernel audio messages, network, web server log, update log, system |
 | **Lyrion** | Local LMS status + version, start at boot, LMS interface links, **LMS web port** setting, Start/Stop/Restart, enable/disable at boot, Rescan library |
 | **About** | Versions (image, kernel, squeezelite, busybox), LMS link, option docs links, credits, security note |
@@ -118,10 +124,10 @@ pcp help
    router's DHCP lease list.
 4. Open `http://<board-ip>/`. SSH: `root` / `a20micro`.
 
-First web visit (next image, in the source tree): a **Setup Wizard** asks for
+First web visit (image 9, in the source tree): a **Setup Wizard** asks for
 the player name, LMS server IP, timezone, theme and an optional UI password,
-then opens the Main page. On image 8 set the LMS IP on **Squeezelite
-Settings** instead (see below).
+then opens the Main page. On image 8 and earlier, set the LMS IP on
+**Squeezelite Settings** instead (see below).
 
 First boot: the root filesystem occupies ~1.1 GB. Press **Expand rootfs** on
 the Main page to grow partition + filesystem to fill the whole card.

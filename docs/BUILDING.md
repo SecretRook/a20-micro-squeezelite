@@ -72,9 +72,10 @@ What it does:
    - systemd units: `squeezelite.service`, `squeezelite-web.service`,
      `ipshow.service`, `lyrionmusicserver.service` (installed but **not**
      enabled — player-only default), `lms-setup.service` (enabled; creates
-     the LMS service user + dirs)
+     the LMS service user + dirs), `a20-autostart.service` (enabled oneshot;
+     runs `/usr/local/bin/a20-autostart.sh` after squeezelite/LMS at boot)
    - helpers: `slstart.sh`, `slupdate.sh`, `ipissue.sh`, `wait-clock.sh`,
-     `lms-setup.sh`, `music-card-mount.sh`
+     `lms-setup.sh`, `music-card-mount.sh`, `a20-autostart.sh`
    - udev rule `95-music-card.rules` (mount/unmount on card insert/remove),
      tmpfiles entry for `/run/samba`, `/etc/default/squeezelite`,
      `/etc/default/lyrionmusicserver`

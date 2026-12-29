@@ -22,6 +22,12 @@ WWW_BUILD="${WWW_BUILD:-0}"
 # First-boot wizard marker (NOT baked into the image: a fresh card runs the
 # wizard on its first web visit; wizard.cgi writes the file when finished).
 WIZARD_MARKER="${WIZARD_MARKER:-/etc/a20-setup-done}"
+# Boot-time auto-start (pCP AUTOSTARTFAV / AUTOSTARTLMS parity). Defaults
+# mirror pCP's retry loop (5 tries, 1 s apart); log is env-overridable for
+# the test harness.
+AUTOSTART_LOG="${AUTOSTART_LOG:-/var/log/a20-autostart.log}"
+AUTOSTART_TRIES="${AUTOSTART_TRIES:-5}"
+AUTOSTART_DELAY="${AUTOSTART_DELAY:-1}"
 
 # ----------------------------------------------------------------- form input
 
@@ -105,6 +111,10 @@ pcp_parse_form() {
   FRM_host=""
   FRM_port=""
   FRM_welcome=""
+  FRM_autostartfav=""
+  FRM_a_s_fav=""
+  FRM_autostartlms=""
+  FRM_a_s_lms=""
   if [ "$REQUEST_METHOD" = "POST" ] && [ -n "$CONTENT_LENGTH" ]; then
     body=$(head -c "$CONTENT_LENGTH" 2>/dev/null)
     pcp_parse_query "$body"
@@ -128,7 +138,7 @@ pcp_get_theme() {
 pcp_asset_version() {
   # Cache-buster for the stylesheet links (pCP appends its version, e.g.
   # ?11.1.001, to the CSS hrefs). We use the image number from the stamp file
-  # ("A20 MICRO Squeezelite image 8 ..." -> "img8"), so a fresh image gets
+  # ("A20 MICRO Squeezelite image 9 ..." -> "img9"), so a fresh image gets
   # fresh URLs and browsers drop their cached stylesheets. WWW_BUILD is the
   # fallback when the stamp is missing or has no image number.
   v=""
@@ -435,6 +445,14 @@ pcp_clean_value() {
   printf '%s' "$1" | sed 's/"//g' | tr -d '\r\n'
 }
 
+pcp_autostart_clean() {
+  # Auto-start values are written inside double quotes in the config file,
+  # which is sourced by sh at player/boot start. Strip quotes/newlines plus
+  # backtick, $ and backslash so a pasted value can never execute code or
+  # corrupt the file; cap at pCP's 254-character limit.
+  printf '%s' "$1" | tr -d '\r\n"' | sed 's/`//g; s/\$//g; s/\\//g' | cut -c 1-254
+}
+
 pcp_default_player_name() {
   # Default player name: Olimex-pCP-<last 4 hex of the wired MAC> - keeps
   # several boards distinct on one LMS with zero configuration (user request
@@ -448,6 +466,12 @@ pcp_default_player_name() {
 }
 
 pcp_load_config() {
+  # Auto-start defaults before sourcing so a config without them never keeps
+  # values from an earlier load in the same shell.
+  AUTOSTARTFAV=""
+  AUTOSTARTLMS=""
+  A_S_FAV="Disabled"
+  A_S_LMS="Disabled"
   . "$CONFIG"
   PLAYER_NAME=$(pcp_clean_value "${SL_NAME}")
   [ -n "$PLAYER_NAME" ] || PLAYER_NAME=$(pcp_default_player_name)
@@ -470,6 +494,17 @@ pcp_load_config() {
   SL_UI_TABS=$(pcp_clean_value "${SL_UI_TABS:-1}")
   SL_UI_CONTROLS=$(pcp_clean_value "${SL_UI_CONTROLS:-1}")
   SL_UI_FOOTER=$(pcp_clean_value "${SL_UI_FOOTER:-1}")
+  # Boot auto-start (pCP AUTOSTARTFAV/AUTOSTARTLMS). Enabling one disables
+  # the other; favourite wins if a hand-edited file has both enabled.
+  AUTOSTARTFAV=$(pcp_autostart_clean "${AUTOSTARTFAV:-}")
+  AUTOSTARTLMS=$(pcp_autostart_clean "${AUTOSTARTLMS:-}")
+  A_S_FAV=$(pcp_clean_value "${A_S_FAV:-Disabled}")
+  [ "$A_S_FAV" = "Enabled" ] || A_S_FAV=Disabled
+  A_S_LMS=$(pcp_clean_value "${A_S_LMS:-Disabled}")
+  [ "$A_S_LMS" = "Enabled" ] || A_S_LMS=Disabled
+  if [ "$A_S_FAV" = "Enabled" ] && [ "$A_S_LMS" = "Enabled" ]; then
+    A_S_LMS=Disabled
+  fi
   pcp_get_theme
 }
 
@@ -513,6 +548,13 @@ pcp_write_config() {
   [ -n "$SL_UI_TABS" ] || SL_UI_TABS=1
   [ -n "$SL_UI_CONTROLS" ] || SL_UI_CONTROLS=1
   [ -n "$SL_UI_FOOTER" ] || SL_UI_FOOTER=1
+  AUTOSTARTFAV=$(pcp_autostart_clean "${AUTOSTARTFAV:-}")
+  AUTOSTARTLMS=$(pcp_autostart_clean "${AUTOSTARTLMS:-}")
+  [ "$A_S_FAV" = "Enabled" ] || A_S_FAV=Disabled
+  [ "$A_S_LMS" = "Enabled" ] || A_S_LMS=Disabled
+  if [ "$A_S_FAV" = "Enabled" ] && [ "$A_S_LMS" = "Enabled" ]; then
+    A_S_LMS=Disabled
+  fi
   cat > "$CONFIG" <<CFGEOF
 # Defaults for squeezelite (A20-OLinuXino-MICRO player)
 # Managed by the A20 MICRO web UI (cgi-bin pages)
@@ -552,6 +594,14 @@ LMS_WEB_PORT="$LMS_WEB_PORT"
 SL_UI_TABS="$SL_UI_TABS"
 SL_UI_CONTROLS="$SL_UI_CONTROLS"
 SL_UI_FOOTER="$SL_UI_FOOTER"
+
+# Auto-start at boot (Tweaks page, pCP AUTOSTARTFAV / AUTOSTARTLMS parity):
+# one top-level LMS favourite name OR one LMS CLI command, Enabled/Disabled.
+# Enabling one disables the other.
+AUTOSTARTFAV="$AUTOSTARTFAV"
+A_S_FAV="$A_S_FAV"
+AUTOSTARTLMS="$AUTOSTARTLMS"
+A_S_LMS="$A_S_LMS"
 CFGEOF
 }
 
@@ -904,17 +954,20 @@ pcp_json_escape() {
 }
 
 pcp_lms_query() {
-  # pcp_lms_query <command> [params-fragment] [server-ip]
+  # pcp_lms_query <command> [params-fragment] [server-ip] [player]
   # The fragment is raw JSON for the params array, e.g. '"volume","?"'.
-  # Optional 3rd arg targets another LMS (default: the LAN server).
+  # Optional 3rd arg targets another LMS (default: the LAN server). Optional
+  # 4th arg overrides the player name; "-" is LMS's server-wide player for
+  # queries such as "favorites items 0 100" (pCP pcp_lms_favorites_list).
   cmd="$1"
   frag="$2"
   qip="${3:-$SERVER_IP}"
+  qplayer="${4:-$PLAYER_NAME}"
   # the bundled local server (127.0.0.1) always listens on 9000; the LAN
   # server uses the configured LMS_WEB_PORT
   qport="${LMS_WEB_PORT:-9000}"
   [ "$qip" = "127.0.0.1" ] && qport=9000
-  body="{\"id\":1,\"method\":\"slim.request\",\"params\":[\"$(pcp_json_escape "$PLAYER_NAME")\",[\"$cmd\"${frag:+,$frag}]]}"
+  body="{\"id\":1,\"method\":\"slim.request\",\"params\":[\"$(pcp_json_escape "$qplayer")\",[\"$cmd\"${frag:+,$frag}]]}"
   "$WGET" -q --timeout=3 --tries=1 -O- --post-data="$body" "http://${qip}:${qport}/jsonrpc.js" 2>/dev/null
 }
 
@@ -957,6 +1010,162 @@ pcp_set_lms_volume() {
   esac
   if [ "$vol" -gt 100 ]; then vol=100; fi
   pcp_lms_query mixer "\"volume\",\"$vol\"" >/dev/null 2>&1
+}
+
+# ------------------------------------------------------------------ auto-start
+
+pcp_autostart_log() {
+  # Append one line to the auto-start log (pCP logs to LOGDIR). Silent if the
+  # log path is unavailable so boot and the web UI never fail on logging.
+  [ -n "${AUTOSTART_LOG:-}" ] || return 0
+  printf '%s\n' "$1" >> "$AUTOSTART_LOG" 2>/dev/null
+}
+
+pcp_lms_player_connected() {
+  # True when LMS reports this player as connected ("connected ?" -> _connected).
+  v=$(pcp_json_val "$(pcp_lms_query connected '"?"')" _connected)
+  case "$v" in
+    1|true|yes) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+pcp_lms_favorites_list() {
+  # Top-level playable LMS favourites, one "ID<TAB>NAME" line each
+  # (pCP pcp_lms_favorites_list: server-wide "favorites items 0 100",
+  # filter isaudio=1; folders are skipped, max 100 entries).
+  # The JSON-RPC result has a "loop_loop" array; mawk-safe manual scan.
+  pcp_lms_query favorites '"items","0","100"' "$SERVER_IP" '-' | awk '
+    BEGIN { RS = "}"; started = 0 }
+    {
+      chunk = $0
+      if (!started) {
+        i = index(chunk, "\"loop_loop\"")
+        if (i > 0) { chunk = substr(chunk, i); started = 1 } else next
+      }
+      id = ""; name = ""; isaudio = ""
+      if (match(chunk, /"id"[ \t]*:[ \t]*"[^"]*"/)) {
+        id = substr(chunk, RSTART, RLENGTH)
+        sub(/^[^:]*:[ \t]*"/, "", id); sub(/"$/, "", id)
+      } else if (match(chunk, /"id"[ \t]*:[ \t]*[0-9]+/)) {
+        id = substr(chunk, RSTART, RLENGTH)
+        sub(/^[^:]*:[ \t]*/, "", id)
+      }
+      if (match(chunk, /"name"[ \t]*:[ \t]*"[^"]*"/)) {
+        name = substr(chunk, RSTART, RLENGTH)
+        sub(/^[^:]*:[ \t]*"/, "", name); sub(/"$/, "", name)
+      } else if (match(chunk, /"title"[ \t]*:[ \t]*"[^"]*"/)) {
+        name = substr(chunk, RSTART, RLENGTH)
+        sub(/^[^:]*:[ \t]*"/, "", name); sub(/"$/, "", name)
+      }
+      if (match(chunk, /"isaudio"[ \t]*:[ \t]*"?[0-9]+"?/)) {
+        isaudio = substr(chunk, RSTART, RLENGTH)
+        sub(/^[^:]*:[ \t]*"?/, "", isaudio); sub(/"$/, "", isaudio)
+      }
+      if (id != "" && name != "" && isaudio == "1") {
+        gsub(/\t/, " ", name)
+        print id "\t" name
+      }
+    }'
+}
+
+pcp_autostart_favorite_id() {
+  # pcp_autostart_favorite_id <favorite-name>: print the LMS item id of the
+  # matching top-level playable favourite (empty when not found).
+  want="$1"
+  [ -n "$want" ] || return 0
+  pcp_lms_favorites_list | awk -F '\t' -v want="$want" '
+    $2 == want { print $1; exit }'
+}
+
+pcp_autostart_send_fav() {
+  # pcp_autostart_send_fav <item-id>: "favorites playlist play item_id:<id>"
+  fid="$1"
+  case "$fid" in ''|*[!0-9.]*) return 1 ;; esac
+  pcp_lms_query favorites "\"playlist\",\"play\",\"item_id:$fid\"" >/dev/null 2>&1
+}
+
+pcp_autostart_send_lms() {
+  # pcp_autostart_send_lms <LMS CLI command>: split on whitespace into LMS CLI
+  # tokens (never evaluated by a shell; values arrive URL-decoded once from
+  # the form), JSON-escape each token and send it as the configured player.
+  cmdline="$1"
+  [ -n "$cmdline" ] || return 1
+  set -f
+  set -- $cmdline
+  set +f
+  [ $# -gt 0 ] || return 1
+  acmd="$1"; shift
+  frag=""
+  for tok in "$@"; do
+    esc=$(pcp_json_escape "$tok")
+    [ -n "$frag" ] && frag="$frag,"
+    frag="$frag\"$esc\""
+  done
+  pcp_lms_query "$acmd" "$frag" >/dev/null 2>&1
+}
+
+pcp_autostart_run_fav() {
+  # pCP pcp_lms_auto_start_fav: retry until LMS says the player is connected,
+  # resolve the saved favourite name to its id, then play it.
+  [ "${A_S_FAV:-Disabled}" = "Enabled" ] || return 0
+  [ -n "${AUTOSTARTFAV:-}" ] || return 0
+  tries="${AUTOSTART_TRIES:-5}"
+  delay="${AUTOSTART_DELAY:-1}"
+  i=1
+  while [ "$i" -le "$tries" ]; do
+    if pcp_lms_player_connected; then
+      pcp_autostart_log "$i. Connected..."
+      fid=$(pcp_autostart_favorite_id "$AUTOSTARTFAV")
+      if [ -n "$fid" ]; then
+        pcp_autostart_log "favorites playlist play item_id:$fid ($AUTOSTARTFAV)"
+        pcp_autostart_send_fav "$fid"
+        return 0
+      fi
+      pcp_autostart_log "favorite not found in LMS: $AUTOSTARTFAV"
+      return 1
+    fi
+    pcp_autostart_log "$i. Not connected..."
+    i=$((i + 1))
+    [ "$i" -le "$tries" ] && sleep "$delay"
+  done
+  return 1
+}
+
+pcp_autostart_run_lms() {
+  # pCP pcp_lms_auto_start_lms: retry until LMS says the player is connected,
+  # then send the saved LMS CLI command.
+  [ "${A_S_LMS:-Disabled}" = "Enabled" ] || return 0
+  [ -n "${AUTOSTARTLMS:-}" ] || return 0
+  tries="${AUTOSTART_TRIES:-5}"
+  delay="${AUTOSTART_DELAY:-1}"
+  i=1
+  while [ "$i" -le "$tries" ]; do
+    if pcp_lms_player_connected; then
+      pcp_autostart_log "$i. Connected..."
+      pcp_autostart_log "LMS command: $AUTOSTARTLMS"
+      pcp_autostart_send_lms "$AUTOSTARTLMS"
+      return 0
+    fi
+    pcp_autostart_log "$i. Not connected..."
+    i=$((i + 1))
+    [ "$i" -le "$tries" ] && sleep "$delay"
+  done
+  return 1
+}
+
+pcp_autostart_run() {
+  # Boot dispatcher used by a20-autostart.service and Tweaks Test buttons.
+  # Only one of favourite / CLI command can be Enabled.
+  if [ "${A_S_FAV:-Disabled}" = "Enabled" ] && [ -n "${AUTOSTARTFAV:-}" ]; then
+    pcp_autostart_run_fav
+    return $?
+  fi
+  if [ "${A_S_LMS:-Disabled}" = "Enabled" ] && [ -n "${AUTOSTARTLMS:-}" ]; then
+    pcp_autostart_run_lms
+    return $?
+  fi
+  return 0
 }
 
 # ------------------------------------------------------------------ system info

@@ -51,6 +51,14 @@ LMS_WEB_PORT="9000"
 SL_UI_TABS="1"
 SL_UI_CONTROLS="1"
 SL_UI_FOOTER="1"
+
+# Auto-start at boot (Tweaks page, pCP AUTOSTARTFAV/AUTOSTARTLMS parity):
+# one top-level LMS favorite name OR one LMS CLI command, Enabled/Disabled.
+# Enabling one disables the other.
+AUTOSTARTFAV=""
+A_S_FAV="Disabled"
+AUTOSTARTLMS=""
+A_S_LMS="Disabled"
 '''
 
 systemd_unit = '''[Unit]
@@ -102,15 +110,31 @@ index_html = '''<!DOCTYPE html>
 </html>
 '''
 
-# NOTE (after image 8, 2026-12-29): the tree now also carries the Phase B
-# "UX completion" round (wizard.cgi, LMS_WEB_PORT, SL_UI_* display options,
-# hostname setter, pcp bs/br, ?imgN CSS links), but the stamp below is still
-# image 8 = the image actually built and released. Bump it to image 9 and
-# refresh the "NEW in" text when the next image is built from this tree.
-version_text = '''A20 MICRO Squeezelite image 8 (2026-12-29)
+# NOTE (image 9, 2026-12-29): carries the Phase B "UX completion" round
+# (wizard.cgi, LMS_WEB_PORT, SL_UI_* display options, hostname setter,
+# pcp bs/br, ?imgN CSS links) and Phase C auto-start (AUTOSTARTFAV/
+# AUTOSTARTLMS, a20-autostart.service). The image 8 notes stay below as
+# history ("Release notes for image 8").
+version_text = '''A20 MICRO Squeezelite image 9 (2026-12-29)
 Base: Olimex A20-OLinuXino Debian Bookworm minimal 20261125
 UI: pCP-style CGI pages (pcp_lib.sh) on busybox httpd
-NEW in image 8 (piCorePlayer parity + theme + CLI, verified live on the
+NEW in image 9 (Phase B UX completion + Phase C auto-start, 2026-12-29):
+first-boot setup wizard (wizard.cgi): until /etc/a20-setup-done exists every
+page redirects to a one-form guide for player name, LMS server, timezone,
+theme and optional web UI password (the marker is NOT baked into the image);
+stylesheet links now carry ?imgN cache-busters (piCorePlayer.css, pCP_widths.css,
+Dark.css) so a new image drops stale CSS; new "LMS web port" setting on the
+Lyrion page (LMS_WEB_PORT, default 9000) for LMS servers not on port 9000;
+new "Display Options" on Tweaks (SL_UI_TABS/SL_UI_CONTROLS/SL_UI_FOOTER) to
+hide the player tabs, controls bar and footer for kiosk displays; new "System
+Hostname" setting on Network Settings; pcp CLI gained "pcp bs" (backup then
+shutdown) and "pcp br" (backup then reboot). Auto-start at boot (pCP parity):
+new "Auto Start" fieldset on Tweaks using AUTOSTARTFAV/A_S_FAV and
+AUTOSTARTLMS/A_S_LMS - play one top-level LMS favorite at boot, or send any
+LMS CLI command (e.g. playlist play <URL>, randomplay tracks); enabling one
+disables the other; the boot service a20-autostart.service waits for the
+player to connect to LMS (5 tries x 1 s) and logs to /var/log/a20-autostart.log.
+Release notes for image 8 (piCorePlayer parity + theme + CLI, verified live on the
 board 2026-12-29): a page-by-page parity audit against a real
 piCorePlayer 11.1.0 - the Random button is back in the top controls bar
 (7 buttons: Random, Volume Up/Down, Previous, Next, Play, Stop - they
@@ -743,12 +767,17 @@ with tarfile.open(OUT, mode='w:gz', compresslevel=6) as tf:
     add_from_bytes('/etc/systemd/system/squeezelite.service', systemd_unit.encode(), 0o644)
     add_from_bytes('/etc/systemd/system/squeezelite-web.service', web_unit.encode(), 0o644)
     add_from_file('/etc/systemd/system/ipshow.service', WEB / 'ipshow.service', 0o644)
+    # Auto-start at boot (pCP AUTOSTARTFAV/AUTOSTARTLMS parity): oneshot
+    # service runs the wrapper after squeezelite; the wrapper exits 0 at once
+    # when both settings are Disabled.
+    add_from_file('/etc/systemd/system/a20-autostart.service', WEB / 'a20-autostart.service', 0o644)
 
     # --- programs
     add_from_bytes('/usr/bin/squeezelite', patch_squeezelite_firmware(SQ.read_bytes()), 0o755)
     add_from_file('/usr/local/bin/slstart.sh', WORK / 'slstart.sh', 0o755)
     add_from_file('/usr/local/bin/slupdate.sh', WEB / 'slupdate.sh', 0o755)
     add_from_file('/usr/local/bin/ipissue.sh', WEB / 'ipissue.sh', 0o755)
+    add_from_file('/usr/local/bin/a20-autostart.sh', WEB / 'a20-autostart.sh', 0o755)
     # pCP's discovery client (from the pCP 11.1.0 image, armhf). pcp_player_tabs
     # runs it to find OTHER pCP boards whose squeezelite is not on our LMS
     # (same source pCP's playerstabs.cgi uses; verified live 2026-12-29 -
@@ -997,6 +1026,8 @@ exit 0
                 '/etc/systemd/system/squeezelite-web.service')
     add_symlink('/etc/systemd/system/multi-user.target.wants/ipshow.service',
                 '/etc/systemd/system/ipshow.service')
+    add_symlink('/etc/systemd/system/multi-user.target.wants/a20-autostart.service',
+                '/etc/systemd/system/a20-autostart.service')
     add_symlink('/etc/systemd/system/getty.target.wants/getty@tty1.service',
                 '/usr/lib/systemd/system/getty@.service')
 

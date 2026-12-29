@@ -1,0 +1,15 @@
+[Unit]
+Description=A20 MICRO auto-start favorite / LMS command
+After=squeezelite.service
+After=lyrionmusicserver.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/a20-autostart.sh
+TimeoutStartSec=30
+User=root
+
+[Install]
+WantedBy=multi-user.target

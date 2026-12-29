@@ -49,6 +49,59 @@ if [ -n "$FRM_action" ]; then
       pcp_write_config
       pcp_redirect "/cgi-bin/tweaks.cgi?display=1"
       ;;
+    autostart_fav_save|autostart_fav_test|autostart_fav_clear)
+      # Auto-start favourite (pCP AUTOSTARTFAV/A_S_FAV): Save/Test store the
+      # selected name + Enabled/Disabled; Clear blanks it and disables it.
+      # Enabling this disables the LMS command (only one auto-start allowed).
+      pcp_load_config
+      if [ "$FRM_action" = "autostart_fav_clear" ]; then
+        AUTOSTARTFAV=""
+        A_S_FAV=Disabled
+      else
+        AUTOSTARTFAV=$(pcp_autostart_clean "$FRM_autostartfav")
+        if [ "$FRM_a_s_fav" = "Enabled" ]; then
+          A_S_FAV=Enabled
+          A_S_LMS=Disabled
+        else
+          A_S_FAV=Disabled
+        fi
+      fi
+      pcp_write_config
+      if [ "$FRM_action" = "autostart_fav_test" ]; then
+        if pcp_autostart_run; then
+          pcp_redirect "/cgi-bin/tweaks.cgi?autostart=test"
+        else
+          pcp_redirect "/cgi-bin/tweaks.cgi?autostart=testfail"
+        fi
+      fi
+      pcp_redirect "/cgi-bin/tweaks.cgi?autostart=1"
+      ;;
+    autostart_lms_save|autostart_lms_test|autostart_lms_clear)
+      # Auto-start LMS CLI command (pCP AUTOSTARTLMS/A_S_LMS). Test saves the
+      # form first and runs the same dispatcher the boot service uses.
+      pcp_load_config
+      if [ "$FRM_action" = "autostart_lms_clear" ]; then
+        AUTOSTARTLMS=""
+        A_S_LMS=Disabled
+      else
+        AUTOSTARTLMS=$(pcp_autostart_clean "$FRM_autostartlms")
+        if [ "$FRM_a_s_lms" = "Enabled" ]; then
+          A_S_LMS=Enabled
+          A_S_FAV=Disabled
+        else
+          A_S_LMS=Disabled
+        fi
+      fi
+      pcp_write_config
+      if [ "$FRM_action" = "autostart_lms_test" ]; then
+        if pcp_autostart_run; then
+          pcp_redirect "/cgi-bin/tweaks.cgi?autostart=test"
+        else
+          pcp_redirect "/cgi-bin/tweaks.cgi?autostart=testfail"
+        fi
+      fi
+      pcp_redirect "/cgi-bin/tweaks.cgi?autostart=1"
+      ;;
   esac
 fi
 
@@ -255,6 +308,80 @@ pcp_row_end
 echo '   <p>the bottom Theme tab and the copyright line always stay</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="ui_save">Save display options</button>'
+pcp_table_end
+echo '</form>'
+
+# Auto-start at boot (pCP Tweaks > Auto start tweaks): one top-level LMS
+# favourite OR one LMS CLI command, Enabled/Disabled. The boot service
+# a20-autostart.service calls pcp_autostart_run; retries when LMS is not yet
+# connected. Favourites are fetched live from LMS; if LMS is offline the saved
+# name stays in the select as a fallback so it can still be edited/cleared.
+auto_msg=""
+case "$FRM_autostart" in
+  1) auto_msg="<p style=\"color:#008800;\">Auto-start settings saved.</p>" ;;
+  test) auto_msg="<p style=\"color:#008800;\">Auto-start test sent (only an enabled setting is sent to LMS).</p>" ;;
+  testfail) auto_msg="<p style=\"color:#cc0000;\">Auto-start test failed: player not connected or favourite not found (see /var/log/a20-autostart.log).</p>" ;;
+esac
+favs=$(pcp_lms_favorites_list)
+fav_opts=""
+fav_found=0
+if [ -n "$favs" ]; then
+  while IFS="$(printf '\t')" read -r fid fname; do
+    [ -n "$fname" ] || continue
+    esc=$(pcp_html_escape "$fname")
+    if [ "$fname" = "$AUTOSTARTFAV" ]; then
+      fav_opts="$fav_opts<option value=\"$esc\" selected>$esc</option>"
+      fav_found=1
+    else
+      fav_opts="$fav_opts<option value=\"$esc\">$esc</option>"
+    fi
+  done <<EOF
+$favs
+EOF
+fi
+if [ "$fav_found" = "0" ] && [ -n "$AUTOSTARTFAV" ]; then
+  esc=$(pcp_html_escape "$AUTOSTARTFAV")
+  fav_opts="$fav_opts<option value=\"$esc\" selected>$esc (not found in LMS)</option>"
+fi
+[ -n "$fav_opts" ] || fav_opts='<option value="">(no favorites found in LMS)</option>'
+fav_on=""; fav_off=" checked"
+if [ "$A_S_FAV" = "Enabled" ]; then fav_on=" checked"; fav_off=""; fi
+lms_on=""; lms_off=" checked"
+if [ "$A_S_LMS" = "Enabled" ]; then lms_on=" checked"; lms_off=""; fi
+esc_lms=$(pcp_html_escape "$AUTOSTARTLMS")
+
+echo '<form method="post" action="/cgi-bin/tweaks.cgi">'
+pcp_table_top "Auto Start"
+echo "$auto_msg"
+pcp_row_start even
+echo '   <p>Auto start favorite</p>'
+pcp_row_mid
+echo "   <select class=\"large30\" name=\"autostartfav\">$fav_opts</select>"
+pcp_row_end
+echo "   <input id=\"as1\" type=\"radio\" name=\"a_s_fav\" value=\"Enabled\"$fav_on>"
+echo '   <label for="as1">Enabled</label>'
+echo "   <input id=\"as2\" type=\"radio\" name=\"a_s_fav\" value=\"Disabled\"$fav_off>"
+echo '   <label for="as2">Disabled</label>'
+pcp_row_close
+pcp_row_start odd
+echo '   <p>Auto start LMS</p>'
+pcp_row_mid
+echo "   <input class=\"large30\" type=\"text\" name=\"autostartlms\" maxlength=\"254\" value=\"$esc_lms\">"
+pcp_row_end
+echo "   <input id=\"as3\" type=\"radio\" name=\"a_s_lms\" value=\"Enabled\"$lms_on>"
+echo '   <label for="as3">Enabled</label>'
+echo "   <input id=\"as4\" type=\"radio\" name=\"a_s_lms\" value=\"Disabled\"$lms_off>"
+echo '   <label for="as4">Disabled</label>'
+pcp_row_close
+pcp_row_start even
+echo '   <p>How it works</p>'
+pcp_row_mid
+echo '   <p>At boot the player waits for LMS to report it connected (up to 5 tries, 1 s apart), then plays the selected top-level favorite or sends the LMS CLI command. Enabling one disables the other.</p>'
+pcp_row_end
+echo '   <p>Examples: <code>randomplay tracks</code> &middot; <code>playlist play http://stream-tx1.radioparadise.com/aac-32</code> &middot; log: /var/log/a20-autostart.log</p>'
+pcp_row_close
+pcp_buttons_row '<button type="submit" name="action" value="autostart_fav_save">Save favorite</button> <button type="submit" name="action" value="autostart_fav_test">Test favorite</button> <button type="submit" name="action" value="autostart_fav_clear">Clear favorite</button>'
+pcp_buttons_row '<button type="submit" name="action" value="autostart_lms_save">Save LMS command</button> <button type="submit" name="action" value="autostart_lms_test">Test LMS command</button> <button type="submit" name="action" value="autostart_lms_clear">Clear LMS command</button>'
 pcp_table_end
 echo '</form>'
 
