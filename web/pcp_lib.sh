@@ -8,12 +8,20 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 
 CONFIG="${CONFIG:-/etc/default/squeezelite}"
-TIMEZONE_FILE=/etc/timezone
+TIMEZONE_FILE="${TIMEZONE_FILE:-/etc/timezone}"
+CHRONY_CONF="${CHRONY_CONF:-/etc/chrony/chrony.conf}"
+ZONEINFO_DIR="${ZONEINFO_DIR:-/usr/share/zoneinfo}"
 VERSION_FILE="${VERSION_FILE:-/etc/a20-image-version}"
 UPDATE_LOG="${UPDATE_LOG:-/var/log/slupdate.log}"
 SQ_BIN="${SQ_BIN:-/usr/bin/squeezelite}"
 WGET="${WGET:-/usr/bin/wget}"
 AMIXER="${AMIXER:-amixer}"
+# Cache-buster fallback for the stylesheet links when the image stamp is
+# unreadable. Normally pcp_asset_version reads "image N" from VERSION_FILE.
+WWW_BUILD="${WWW_BUILD:-0}"
+# First-boot wizard marker (NOT baked into the image: a fresh card runs the
+# wizard on its first web visit; wizard.cgi writes the file when finished).
+WIZARD_MARKER="${WIZARD_MARKER:-/etc/a20-setup-done}"
 
 # ----------------------------------------------------------------- form input
 
@@ -88,6 +96,15 @@ pcp_parse_form() {
   FRM_pick=""
   FRM_backup_data=""
   FRM_msg=""
+  FRM_tabs=""
+  FRM_controls=""
+  FRM_footer=""
+  FRM_ui_tabs=""
+  FRM_ui_controls=""
+  FRM_ui_footer=""
+  FRM_host=""
+  FRM_port=""
+  FRM_welcome=""
   if [ "$REQUEST_METHOD" = "POST" ] && [ -n "$CONTENT_LENGTH" ]; then
     body=$(head -c "$CONTENT_LENGTH" 2>/dev/null)
     pcp_parse_query "$body"
@@ -108,9 +125,24 @@ pcp_get_theme() {
   [ "$THEME" = "Dark" ] || THEME=Light
 }
 
+pcp_asset_version() {
+  # Cache-buster for the stylesheet links (pCP appends its version, e.g.
+  # ?11.1.001, to the CSS hrefs). We use the image number from the stamp file
+  # ("A20 MICRO Squeezelite image 8 ..." -> "img8"), so a fresh image gets
+  # fresh URLs and browsers drop their cached stylesheets. WWW_BUILD is the
+  # fallback when the stamp is missing or has no image number.
+  v=""
+  if [ -r "$VERSION_FILE" ]; then
+    v=$(head -n 1 "$VERSION_FILE" 2>/dev/null | sed -n 's/.*[Ii][Mm][Aa][Gg][Ee] \([0-9][0-9]*\).*/\1/p')
+  fi
+  [ -n "$v" ] || v="$WWW_BUILD"
+  echo "img$v"
+}
+
 pcp_html_head() {
   title="$1"
   pcp_get_theme
+  cssv=$(pcp_asset_version)
   echo 'Content-Type: text/html; charset=utf-8'
   echo ''
   cat <<HEAD
@@ -120,12 +152,12 @@ pcp_html_head() {
  <meta charset="UTF-8">
  <meta name="description" content="$title">
  <title>A20 MICRO - $title</title>
- <link rel="stylesheet" type="text/css" href="/css/piCorePlayer.css">
- <link rel="stylesheet" type="text/css" href="/css/pCP_widths.css">
+ <link rel="stylesheet" type="text/css" href="/css/piCorePlayer.css?$cssv">
+ <link rel="stylesheet" type="text/css" href="/css/pCP_widths.css?$cssv">
 HEAD
   # pCP model (pcp-functions pcp_html_head): the Dark theme is the SAME
   # stylesheet with Dark.css overrides appended after it.
-  [ "$THEME" = "Dark" ] && echo ' <link rel="stylesheet" type="text/css" href="/css/Dark.css">'
+  [ "$THEME" = "Dark" ] && echo " <link rel=\"stylesheet\" type=\"text/css\" href=\"/css/Dark.css?$cssv\">"
   echo ' <link rel="icon" href="/images/favicon.png" type="image/png">'
   echo '</head>'
   echo '<body>'
@@ -281,14 +313,48 @@ pcp_controls() {
 CTRL
 }
 
+pcp_ui_opt() {
+  # Display option on/off (Tweaks > Display Options). 1 = show, 0 = hide.
+  # Uses the loaded config var when present, otherwise reads the config file
+  # directly (same trick as pcp_get_theme) so the page frame always honours it.
+  case "$1" in
+    tabs)     _n=SL_UI_TABS ;;
+    controls) _n=SL_UI_CONTROLS ;;
+    footer)   _n=SL_UI_FOOTER ;;
+    *)        echo 1; return ;;
+  esac
+  eval "_v=\${$_n:-}"
+  if [ -z "$_v" ]; then
+    _v=$(grep "^$_n=" "$CONFIG" 2>/dev/null | head -n 1 | tr -d '"' | sed "s/^$_n=//")
+  fi
+  case "$_v" in
+    0|no|off|false) echo 0 ;;
+    *) echo 1 ;;
+  esac
+}
+
+pcp_wizard_pending() {
+  # First-boot wizard (pCP guide.cgi / INITPCP model): true while the marker
+  # file is absent and the current script is not wizard.cgi itself.
+  [ -f "$WIZARD_MARKER" ] && return 1
+  case "${SCRIPT_NAME:-}" in */wizard.cgi) return 1 ;; esac
+  case "$0" in *wizard.cgi) return 1 ;; esac
+  return 0
+}
+
 pcp_page_start() {
   # pcp_page_start <title> <nav-active>
   # pCP page order: player-tabs toolbar (Help + detected pCP players + LMS),
   # the LMS controls bar, the banner, then the nav - and ALL of it on every
   # page, not only on the Main page.
+  # Until the first-boot setup is finished (marker file), every page redirects
+  # to the setup wizard. Display options (Tweaks) can hide the tabs / controls.
+  if pcp_wizard_pending; then
+    pcp_redirect "/cgi-bin/wizard.cgi"
+  fi
   pcp_html_head "$1"
-  pcp_player_tabs
-  pcp_controls
+  [ "$(pcp_ui_opt tabs)" = "1" ] && pcp_player_tabs
+  [ "$(pcp_ui_opt controls)" = "1" ] && pcp_controls
   pcp_banner
   pcp_navigation "$2"
 }
@@ -296,7 +362,9 @@ pcp_page_start() {
 pcp_page_end() {
   # pcp_page_end <player-name> <status-text> [lms-status] [lms-ip]
   # pCP page order at the bottom: footer, mode/theme toolbar, copyright.
-  pcp_footer "$1" "$2" "$3" "$4"
+  # Display option "footer" hides the black footer bar; the mode bar (theme
+  # toggle) and the copyright line stay so those controls are never lost.
+  [ "$(pcp_ui_opt footer)" = "1" ] && pcp_footer "$1" "$2" "$3" "$4"
   pcp_mode_bar
   pcp_copyright
   echo '</body>'
@@ -394,6 +462,14 @@ pcp_load_config() {
   SL_CLOSE=$(pcp_clean_value "${SL_CLOSE:-}")
   SL_BUFFERS=$(pcp_clean_value "${SL_BUFFERS:-}")
   SMB_NAME=$(pcp_clean_value "${SMB_NAME:-}")
+  # LMS web port (pCP LMSWEBPORT): web UI + JSON-RPC port of the LAN server.
+  LMS_WEB_PORT=$(pcp_clean_value "${LMS_WEB_PORT:-9000}")
+  case "$LMS_WEB_PORT" in ''|*[!0-9]*) LMS_WEB_PORT=9000 ;; esac
+  { [ "$LMS_WEB_PORT" -ge 1 ] && [ "$LMS_WEB_PORT" -le 65535 ]; } 2>/dev/null || LMS_WEB_PORT=9000
+  # Display options (1 = show, 0 = hide)
+  SL_UI_TABS=$(pcp_clean_value "${SL_UI_TABS:-1}")
+  SL_UI_CONTROLS=$(pcp_clean_value "${SL_UI_CONTROLS:-1}")
+  SL_UI_FOOTER=$(pcp_clean_value "${SL_UI_FOOTER:-1}")
   pcp_get_theme
 }
 
@@ -432,6 +508,11 @@ pcp_compose_extra_args() {
 
 pcp_write_config() {
   [ "$THEME" = "Dark" ] || THEME=Light
+  case "$LMS_WEB_PORT" in ''|*[!0-9]*) LMS_WEB_PORT=9000 ;; esac
+  { [ "$LMS_WEB_PORT" -ge 1 ] && [ "$LMS_WEB_PORT" -le 65535 ]; } 2>/dev/null || LMS_WEB_PORT=9000
+  [ -n "$SL_UI_TABS" ] || SL_UI_TABS=1
+  [ -n "$SL_UI_CONTROLS" ] || SL_UI_CONTROLS=1
+  [ -n "$SL_UI_FOOTER" ] || SL_UI_FOOTER=1
   cat > "$CONFIG" <<CFGEOF
 # Defaults for squeezelite (A20-OLinuXino-MICRO player)
 # Managed by the A20 MICRO web UI (cgi-bin pages)
@@ -462,6 +543,15 @@ SMB_NAME="$SMB_NAME"
 
 # Web UI theme: Light (default) or Dark (ui look only, not used by squeezelite)
 THEME="$THEME"
+
+# LMS web UI / JSON-RPC port of the LAN server (default 9000; the local bundled
+# Lyrion server always listens on 9000)
+LMS_WEB_PORT="$LMS_WEB_PORT"
+
+# Web UI display options: 1 = show, 0 = hide (Tweaks page)
+SL_UI_TABS="$SL_UI_TABS"
+SL_UI_CONTROLS="$SL_UI_CONTROLS"
+SL_UI_FOOTER="$SL_UI_FOOTER"
 CFGEOF
 }
 
@@ -503,8 +593,9 @@ pcp_status_html() {
 }
 
 pcp_get_lms_status() {
-  # LMS reachable on the web port? (uses wget; no /dev/tcp, no nc)
-  resp=$("$WGET" -q --timeout=3 --tries=1 -O- "http://${SERVER_IP}:9000/" 2>/dev/null | head -c 200)
+  # LMS reachable on its web port? (LMS_WEB_PORT, default 9000; uses wget -
+  # no /dev/tcp, no nc)
+  resp=$("$WGET" -q --timeout=3 --tries=1 -O- "http://${SERVER_IP}:${LMS_WEB_PORT:-9000}/" 2>/dev/null | head -c 200)
   [ -n "$resp" ] && echo "reachable" || echo "unreachable"
 }
 
@@ -657,7 +748,7 @@ pcp_player_tabs() {
   done
   lmsv=$(pcp_get_lms_version)
   if [ -n "$lmsv" ]; then
-    echo "  <a class=\"tab20\" href=\"http://$SERVER_IP:9000/\" title=\"$SERVER_IP\" target=\"_blank\">LMS v$lmsv</a>"
+    echo "  <a class=\"tab20\" href=\"http://$SERVER_IP:${LMS_WEB_PORT:-9000}/\" title=\"$SERVER_IP\" target=\"_blank\">LMS v$lmsv</a>"
   fi
   echo '</p>'
   echo '<div class="tab7end">A20 MICRO</div>'
@@ -753,7 +844,7 @@ pcp_get_ntp_summary() {
 
 pcp_get_ntp_servers() {
   # Current chrony sources as one space-separated string (for the form field).
-  awk '/^(pool|server)[[:space:]]/ { print $2 }' /etc/chrony/chrony.conf 2>/dev/null \
+  awk '/^(pool|server)[[:space:]]/ { print $2 }' "$CHRONY_CONF" 2>/dev/null \
     | tr '\n' ' ' | sed 's/ $//'
 }
 
@@ -780,9 +871,9 @@ pcp_time_apply() {
   case "$tz" in
     ''|/*|*[!A-Za-z0-9_+/-]*) tz="" ;;
   esac
-  if [ -n "$tz" ] && [ -f "/usr/share/zoneinfo/$tz" ]; then
+  if [ -n "$tz" ] && [ -f "$ZONEINFO_DIR/$tz" ]; then
     timedatectl set-timezone "$tz" >/dev/null 2>&1
-    printf '%s\n' "$tz" > /etc/timezone 2>/dev/null
+    printf '%s\n' "$tz" > "$TIMEZONE_FILE" 2>/dev/null
   fi
   srv=""
   for h in $2; do
@@ -792,16 +883,16 @@ pcp_time_apply() {
     esac
   done
   srv=$(printf '%s' "$srv" | sed 's/^ //')
-  if [ -f /etc/chrony/chrony.conf ]; then
-    tmp=/etc/chrony/chrony.conf.a20tmp
+  if [ -f "$CHRONY_CONF" ]; then
+    tmp="$CHRONY_CONF.a20tmp"
     {
-      grep -vE '^(pool|server)[[:space:]]' /etc/chrony/chrony.conf 2>/dev/null
+      grep -vE '^(pool|server)[[:space:]]' "$CHRONY_CONF" 2>/dev/null
       if [ -n "$srv" ]; then
         for h in $srv; do echo "server $h iburst"; done
       else
         echo 'pool 2.debian.pool.ntp.org iburst'
       fi
-    } > "$tmp" && cat "$tmp" > /etc/chrony/chrony.conf && rm -f "$tmp"
+    } > "$tmp" && cat "$tmp" > "$CHRONY_CONF" && rm -f "$tmp"
     systemctl restart chrony >/dev/null 2>&1
   fi
 }
@@ -819,8 +910,12 @@ pcp_lms_query() {
   cmd="$1"
   frag="$2"
   qip="${3:-$SERVER_IP}"
+  # the bundled local server (127.0.0.1) always listens on 9000; the LAN
+  # server uses the configured LMS_WEB_PORT
+  qport="${LMS_WEB_PORT:-9000}"
+  [ "$qip" = "127.0.0.1" ] && qport=9000
   body="{\"id\":1,\"method\":\"slim.request\",\"params\":[\"$(pcp_json_escape "$PLAYER_NAME")\",[\"$cmd\"${frag:+,$frag}]]}"
-  "$WGET" -q --timeout=3 --tries=1 -O- --post-data="$body" "http://${qip}:9000/jsonrpc.js" 2>/dev/null
+  "$WGET" -q --timeout=3 --tries=1 -O- --post-data="$body" "http://${qip}:${qport}/jsonrpc.js" 2>/dev/null
 }
 
 pcp_json_val() {
@@ -909,6 +1004,33 @@ pcp_get_gateway() {
 
 pcp_get_hostname() {
   hostname 2>/dev/null || cat /etc/hostname 2>/dev/null || echo "unknown"
+}
+
+pcp_set_hostname() {
+  # pcp_set_hostname <name>: Linux hostname (pCP Tweaks > Host name).
+  # RFC 1123 style label: 1-63 chars, letters/digits/dash, no leading or
+  # trailing dash. Uses hostnamectl (falls back to /etc/hostname + hostname
+  # on systems without systemd-hostnamed) and keeps the 127.0.1.1 line of
+  # /etc/hosts in sync. The LMS player name is separate (Olimex-pCP-<MAC4>
+  # comes from the MAC address, not the hostname). A20_SYSROOT redirects the
+  # file writes for the test harness.
+  n="$1"
+  case "$n" in
+    ''|*[!A-Za-z0-9-]*) return 1 ;;
+    -*|*-) return 1 ;;
+  esac
+  [ ${#n} -le 63 ] || return 1
+  root="${A20_SYSROOT:-}"
+  if command -v hostnamectl >/dev/null 2>&1; then
+    hostnamectl set-hostname "$n" >/dev/null 2>&1 || return 1
+  else
+    printf '%s\n' "$n" > "$root/etc/hostname" 2>/dev/null || return 1
+    command -v hostname >/dev/null 2>&1 && hostname "$n" >/dev/null 2>&1
+  fi
+  if [ -f "$root/etc/hosts" ] && grep -q '^127\.0\.1\.1' "$root/etc/hosts" 2>/dev/null; then
+    sed -i "s/^127\.0\.1\.1[[:space:]].*/127.0.1.1 $n/" "$root/etc/hosts" 2>/dev/null
+  fi
+  return 0
 }
 
 # ------------------------------------------------------------------ audio bits

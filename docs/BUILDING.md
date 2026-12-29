@@ -65,8 +65,10 @@ What it does:
      — no sound card at all. Forcing the MICRO config fixes audio.
 3. Adds the overlay:
    - web UI under `/var/www/squeezelite/` (all pages in `web/`, including
-     `lms.cgi`, `backup.cgi`, `security.cgi`, `login.cgi`), stylesheets,
-     header image, Lyrion logo
+     `lms.cgi`, `backup.cgi`, `security.cgi`, `login.cgi`, `wizard.cgi`),
+     stylesheets, header image, Lyrion logo. The Settings Wizard's marker
+     `/etc/a20-setup-done` is **not** staged: the wizard creates it on first
+     use, so every fresh card runs the wizard once.
    - systemd units: `squeezelite.service`, `squeezelite-web.service`,
      `ipshow.service`, `lyrionmusicserver.service` (installed but **not**
      enabled — player-only default), `lms-setup.service` (enabled; creates

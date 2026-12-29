@@ -59,7 +59,7 @@ echo '   <p>LMS server</p>'
 pcp_row_mid
 echo "   <p>$SERVER_IP</p>"
 pcp_row_end
-echo "   <p>web UI: <a href=\"http://$SERVER_IP:9000/\" target=\"_blank\">http://$SERVER_IP:9000/</a></p>"
+echo "   <p>web UI: <a href=\"http://$SERVER_IP:$LMS_WEB_PORT/\" target=\"_blank\">http://$SERVER_IP:$LMS_WEB_PORT/</a></p>"
 pcp_row_close
 pcp_table_end
 

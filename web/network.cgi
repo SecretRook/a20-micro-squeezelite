@@ -194,6 +194,14 @@ if [ -n "$FRM_action" ]; then
       rm -f "$PENDING"
       pcp_redirect "/cgi-bin/network.cgi?restored=1"
       ;;
+    host_save)
+      # System hostname (pCP Tweaks > Host name): hostnamectl set-hostname.
+      # Independent of the player name (that one uses the board MAC).
+      if pcp_set_hostname "$(pcp_clean_value "$FRM_host")"; then
+        pcp_redirect "/cgi-bin/network.cgi?host=1"
+      fi
+      pcp_redirect "/cgi-bin/network.cgi?err=host"
+      ;;
   esac
 fi
 
@@ -215,12 +223,14 @@ msg=""
 [ "$FRM_restored" = "1" ] && msg="<p style=\"color:#008800;\">Previous config restored and the connection re-upped.</p>"
 [ "$FRM_wifiapplied" = "1" ] && msg="<p style=\"color:#cc6600;\">Connecting to the WiFi network... association can take up to ~15 seconds; check the status below.</p>"
 [ "$FRM_wifioff" = "1" ] && msg="<p style=\"color:#008800;\">WiFi disconnected.</p>"
+[ "$FRM_host" = "1" ] && msg="<p style=\"color:#008800;\">Hostname set to $(pcp_html_escape "$(pcp_get_hostname)").</p>"
 case "$FRM_err" in
   noprofile) msg="<p style=\"color:#cc0000;\">No active NetworkManager profile for the wired interface - nothing to modify.</p>" ;;
   fields)    msg="<p style=\"color:#cc0000;\">Missing or invalid fields: static mode needs a valid IP address and netmask.</p>" ;;
   ssid)      msg="<p style=\"color:#cc0000;\">SSID must be 1-32 characters.</p>" ;;
   psk)       msg="<p style=\"color:#cc0000;\">WiFi password must be 8-63 characters (WPA requirement).</p>" ;;
   wifiadd)   msg="<p style=\"color:#cc0000;\">nmcli refused to create the WiFi profile - check the SSID/password.</p>" ;;
+  host)      msg="<p style=\"color:#cc0000;\">Invalid hostname: 1-63 characters, letters, digits and dashes only (no leading or trailing dash).</p>" ;;
 esac
 
 [ "$mode" = "manual" ] && modetxt="Static IP" || modetxt="DHCP"
@@ -272,6 +282,27 @@ pcp_row_end
 echo '   <p>nmcli ipv4.method</p>'
 pcp_row_close
 pcp_table_end
+
+# System hostname (pCP Tweaks > Host name): hostnamectl set-hostname. This is
+# the Linux host name only - the LMS player name is a separate setting.
+echo '<form method="post" action="/cgi-bin/network.cgi">'
+pcp_table_top "System Hostname"
+pcp_row_start even
+echo '   <p>Hostname</p>'
+pcp_row_mid
+echo "   <p><b>$(pcp_get_hostname)</b></p>"
+pcp_row_end
+echo '   <p>Linux host name (hostnamectl) - e.g. reach the board as http://name/ if your LAN has local DNS</p>'
+pcp_row_close
+pcp_row_start odd
+echo '   <p>Set hostname</p>'
+pcp_row_mid
+echo "   <p><input class=\"large13\" type=\"text\" name=\"host\" value=\"$(pcp_get_hostname)\" size=\"24\" maxlength=\"63\"> <button type=\"submit\" name=\"action\" value=\"host_save\">Save hostname</button></p>"
+pcp_row_end
+echo '   <p>letters/digits/dash, max 63 chars; the player name shown in LMS is not changed</p>'
+pcp_row_close
+pcp_table_end
+echo '</form>'
 
 echo '<br>'
 pcp_table_top "WiFi Adapter"

@@ -7,10 +7,11 @@
 #   mode | rescan wipecache
 #   sls slk slr sl (squeezelite start/kill/restart/status)
 #   rb sd (reboot / shutdown)   bu (write a config backup tar.gz)
-# pCP's leds/d0/d1/ic/kj/bs/br are not implemented (no pCP LED control,
-# no TinyCore image tools on this Debian image).
+#   bs br (write a config backup first, then shut down / reboot)
+# pCP's leds/d0/d1/ic/kj are not implemented (no pCP LED control on this
+# board, no TinyCore image tools on this Debian image).
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-LIB=/var/www/squeezelite/cgi-bin/pcp_lib.sh
+LIB="${PCP_LIB:-/var/www/squeezelite/cgi-bin/pcp_lib.sh}"
 [ -r "$LIB" ] || { echo "pcp: $LIB not found (web UI not installed?)"; exit 1; }
 # not a CGI: keep pcp_lib.sh's auth gate out of CLI output
 GATEWAY_INTERFACE=""
@@ -39,11 +40,29 @@ Basic A20 MICRO CLI (pCP-style)
  - pcp rb                : reboot
  - pcp sd                : shutdown
  - pcp bu                : write a config backup to /var/local
+ - pcp bs                : write a config backup, then shut down
+ - pcp br                : write a config backup, then reboot
 EOF
 }
 
 lms() {  # lms <command> [json-fragment]
   pcp_lms_query "$1" "$2" >/dev/null 2>&1
+}
+
+backup_now() {
+  # write a config backup tar.gz into A20_BACKUP_DIR (default /var/local) and
+  # print its path. Returns non-zero when the backup could not be written.
+  ts=$(date '+%Y%m%d-%H%M' 2>/dev/null)
+  out="${A20_BACKUP_DIR:-/var/local}/a20-config-backup-${ts}.tar.gz"
+  mkdir -p "${A20_BACKUP_DIR:-/var/local}" || { echo "backup FAILED" >&2; return 1; }
+  if pcp_backup_create "/tmp/a20cli-backup.$$" "$out"; then
+    rm -rf "/tmp/a20cli-backup.$$"
+    echo "backup written: $out"
+    return 0
+  fi
+  rm -rf "/tmp/a20cli-backup.$$"
+  echo "backup FAILED" >&2
+  return 1
 }
 
 cmd="${1:-}"; [ $# -gt 0 ] && shift
@@ -74,14 +93,15 @@ case "$cmd" in
                        ( sleep 1; systemctl reboot 2>/dev/null || /sbin/reboot ) & ;;
   sd)                  echo "shutting down..."
                        ( sleep 1; systemctl poweroff 2>/dev/null || /sbin/poweroff ) & ;;
-  bu)                  ts=$(date '+%Y%m%d-%H%M' 2>/dev/null)
-                       out="/var/local/a20-config-backup-${ts}.tar.gz"
-                       mkdir -p /var/local
-                       if pcp_backup_create "/tmp/a20cli-backup.$$" "$out"; then
-                         echo "backup written: $out"
-                       else
-                         echo "backup FAILED"; exit 1
-                       fi ;;
+  bu)                  backup_now || exit 1 ;;
+  bs)                  # backup, then shut down (no shutdown when the backup failed)
+                       backup_now || { echo "pcp: not shutting down"; exit 1; }
+                       echo "shutting down..."
+                       ( sleep 1; systemctl poweroff 2>/dev/null || /sbin/poweroff ) & ;;
+  br)                  # backup, then reboot (no reboot when the backup failed)
+                       backup_now || { echo "pcp: not rebooting"; exit 1; }
+                       echo "rebooting..."
+                       ( sleep 1; systemctl reboot 2>/dev/null || /sbin/reboot ) & ;;
   help|-h|--help|'')   usage ;;
   *)                   echo "pcp: unknown command '$cmd'"; usage; exit 1 ;;
 esac

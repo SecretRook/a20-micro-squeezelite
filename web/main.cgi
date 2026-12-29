@@ -112,6 +112,9 @@ pcp_page_start "Main Page" main
 expanded=""
 [ "$FRM_expanded" = "1" ] && expanded='<p style="color:#008800;">Root filesystem expanded to fill the SD card.</p>'
 echo "$expanded"
+if [ "$FRM_welcome" = "1" ]; then
+  echo '<p style="color:#008800;">First-time setup complete - welcome! Every setting can be changed later on the Squeezelite Settings, Network Settings and Tweaks pages.</p>'
+fi
 
 # Local Lyrion Music Server lives on its own tab (lms.cgi), like pCP.
 lms_conn=$(pcp_get_lms_connection)
@@ -129,7 +132,7 @@ pcp_row_close
 pcp_row_start odd
 echo '   <p>LAN LMS server</p>'
 pcp_row_mid
-echo "   <p><a href=\"http://$SERVER_IP:9000/\" target=\"_blank\">$SERVER_IP</a> - $lms_conn</p>"
+echo "   <p><a href=\"http://$SERVER_IP:$LMS_WEB_PORT/\" target=\"_blank\">$SERVER_IP</a> - $lms_conn</p>"
 pcp_row_end
 echo '   <p>the player uses this server; local server lives on the Lyrion tab</p>'
 pcp_row_close

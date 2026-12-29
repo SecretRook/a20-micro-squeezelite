@@ -39,6 +39,16 @@ if [ -n "$FRM_action" ]; then
       pcp_write_config
       pcp_redirect "/cgi-bin/tweaks.cgi?theme=1"
       ;;
+    ui_save)
+      # Display options (pCP: Display piCorePlayer Tabs / LMS Controls
+      # Toolbar / Footer). Unchecked checkboxes are not posted -> 0.
+      pcp_load_config
+      SL_UI_TABS=0; [ "$FRM_ui_tabs" = "1" ] && SL_UI_TABS=1
+      SL_UI_CONTROLS=0; [ "$FRM_ui_controls" = "1" ] && SL_UI_CONTROLS=1
+      SL_UI_FOOTER=0; [ "$FRM_ui_footer" = "1" ] && SL_UI_FOOTER=1
+      pcp_write_config
+      pcp_redirect "/cgi-bin/tweaks.cgi?display=1"
+      ;;
   esac
 fi
 
@@ -208,6 +218,43 @@ pcp_row_end
 echo '   <p>also toggled from the "Theme" tab at the bottom of every page</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="theme_light">Light</button> <button type="submit" name="action" value="theme_dark">Dark</button>'
+pcp_table_end
+echo '</form>'
+
+# Display options (pCP Tweaks: Display piCorePlayer Tabs / LMS Controls
+# Toolbar / Footer): hide the player-tabs bar, the LMS controls bar and/or the
+# black footer bar. UI only - no player restart needed; SL_UI_TABS /
+# SL_UI_CONTROLS / SL_UI_FOOTER in /etc/default/squeezelite (1 = show).
+disp_msg=""
+[ "$FRM_display" = "1" ] && disp_msg="<p style=\"color:#008800;\">Display options saved.</p>"
+chk_tabs=""; [ "$SL_UI_TABS" != "0" ] && chk_tabs=" checked"
+chk_ctrl=""; [ "$SL_UI_CONTROLS" != "0" ] && chk_ctrl=" checked"
+chk_foot=""; [ "$SL_UI_FOOTER" != "0" ] && chk_foot=" checked"
+echo '<form method="post" action="/cgi-bin/tweaks.cgi">'
+pcp_table_top "Display Options"
+echo "$disp_msg"
+pcp_row_start even
+echo '   <p>Player tabs</p>'
+pcp_row_mid
+echo "   <p><input type=\"checkbox\" name=\"ui_tabs\" value=\"1\"$chk_tabs> show the top player-tabs bar (Help, detected players, LMS version)</p>"
+pcp_row_end
+echo '   <p>untick to hide the bar on every page</p>'
+pcp_row_close
+pcp_row_start odd
+echo '   <p>Controls bar</p>'
+pcp_row_mid
+echo "   <p><input type=\"checkbox\" name=\"ui_controls\" value=\"1\"$chk_ctrl> show the LMS controls bar (Random, Volume, Previous/Next, Play, Stop)</p>"
+pcp_row_end
+echo '   <p>untick for a kiosk-style display without the transport buttons</p>'
+pcp_row_close
+pcp_row_start even
+echo '   <p>Footer</p>'
+pcp_row_mid
+echo "   <p><input type=\"checkbox\" name=\"ui_footer\" value=\"1\"$chk_foot> show the black footer bar (player name, version, LMS state, time)</p>"
+pcp_row_end
+echo '   <p>the bottom Theme tab and the copyright line always stay</p>'
+pcp_row_close
+pcp_buttons_row '<button type="submit" name="action" value="ui_save">Save display options</button>'
 pcp_table_end
 echo '</form>'
 

@@ -42,6 +42,15 @@ SL_BUFFERS=""
 
 # Web UI theme: Light (default) or Dark (Tweaks page / footer tab toggle)
 THEME="Light"
+
+# LMS web UI / JSON-RPC port of the LAN server (default 9000; the local
+# bundled Lyrion server always listens on 9000)
+LMS_WEB_PORT="9000"
+
+# Web UI display options: 1 = show, 0 = hide (Tweaks page)
+SL_UI_TABS="1"
+SL_UI_CONTROLS="1"
+SL_UI_FOOTER="1"
 '''
 
 systemd_unit = '''[Unit]
@@ -93,10 +102,40 @@ index_html = '''<!DOCTYPE html>
 </html>
 '''
 
-version_text = '''A20 MICRO Squeezelite image 7 (2026-12-28)
+# NOTE (after image 8, 2026-12-29): the tree now also carries the Phase B
+# "UX completion" round (wizard.cgi, LMS_WEB_PORT, SL_UI_* display options,
+# hostname setter, pcp bs/br, ?imgN CSS links), but the stamp below is still
+# image 8 = the image actually built and released. Bump it to image 9 and
+# refresh the "NEW in" text when the next image is built from this tree.
+version_text = '''A20 MICRO Squeezelite image 8 (2026-12-29)
 Base: Olimex A20-OLinuXino Debian Bookworm minimal 20261125
 UI: pCP-style CGI pages (pcp_lib.sh) on busybox httpd
-NEW in image 7 (feature pack, all verified live on the board): Main page
+NEW in image 8 (piCorePlayer parity + theme + CLI, verified live on the
+board 2026-12-29): a page-by-page parity audit against a real
+piCorePlayer 11.1.0 - the Random button is back in the top controls bar
+(7 buttons: Random, Volume Up/Down, Previous, Next, Play, Stop - they
+fit one row), status rows show pCP's check/cross glyphs, the Main page
+gained "Update Squeezelite" and "Diagnostics" rows plus a Stop button,
+Squeezelite Settings shows the effective command string as its first
+row, the Diagnostics section chooser is a pCP-style button row, every
+nav tab carries a tooltip and the banner links to About. pCP discovery:
+the player tabs now also list pCP boxes whose squeezelite is NOT
+currently connected to the LMS (pCP's own pcpd_cli discovery client,
+UDP 50435 - the same source pCP's playerstabs.cgi uses; its libcurl
+loader requirement is satisfied with a symlink, and the pcpd responder
+is deliberately NOT shipped - it segfaults on this board and other
+boards already see us via LMS). Light/Dark theme (pCP model, no
+JavaScript): THEME="Light"|"Dark" in /etc/default/squeezelite, Dark.css
+is layered after the base stylesheet, a "Light/Dark Theme" tab in the
+footer of every page (theme.cgi) and a "Web UI Theme" fieldset on Tweaks
+both toggle it; every page also gained the pCP warranty/copyright footer
+and a favicon. New pcp CLI (/usr/local/bin/pcp, pCP docs parity) for SSH
+users: play/pause/stop/next/prev/rand, up/down/volume, power on|off,
+mode, rescan, wipecache, sls/slk/slr/sl, rb, sd, bu, help. The Main page
+gained a Backup row. Timekeeping note: the board has no RTC by design -
+chrony (NTP) sets the clock from the network at boot; set the timezone
+on the Main page (Date & Time).
+Release notes for image 7 (feature pack, all verified live on the board): Main page
 "Additional functions" gained a "Config pages" row; new Backup & Restore
 page (backup.cgi): one click downloads a tar.gz of the player config
 (squeezelite settings, SMB name, timezone/NTP, CPU pinning drop-in, UI
@@ -738,7 +777,8 @@ with tarfile.open(OUT, mode='w:gz', compresslevel=6) as tf:
     add_from_file('/var/www/squeezelite/cgi-bin/pcp_lib.sh', WEB / 'pcp_lib.sh', 0o644)
     for page in ('main.cgi', 'squeezelite.cgi', 'tweaks.cgi', 'network.cgi',
                  'diagnostics.cgi', 'lms.cgi', 'about.cgi', 'index.cgi',
-                 'backup.cgi', 'security.cgi', 'login.cgi', 'theme.cgi'):
+                 'backup.cgi', 'security.cgi', 'login.cgi', 'theme.cgi',
+                 'wizard.cgi'):
         add_from_file(f'/var/www/squeezelite/cgi-bin/{page}', WEB / page, 0o755)
 
     # ================= IMAGE 5: LMS + SD/SMB/WiFi =================

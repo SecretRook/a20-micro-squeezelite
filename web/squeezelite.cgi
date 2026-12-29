@@ -90,7 +90,7 @@ echo '   <p>LMS server IP</p>'
 pcp_row_mid
 echo "   <input class=\"large15\" type=\"text\" name=\"server\" value=\"$SERVER_IP\">"
 pcp_row_end
-echo "   <p>Lyrion Media Server IP (-s). Currently $(pcp_status_html "$lms_st") - <a href=\"http://$SERVER_IP:9000/\" target=\"_blank\">open LMS</a></p>"
+echo "   <p>Lyrion Media Server IP (-s). Currently $(pcp_status_html "$lms_st") - <a href=\"http://$SERVER_IP:$LMS_WEB_PORT/\" target=\"_blank\">open LMS</a></p>"
 pcp_row_close
 pcp_row_start odd
 echo '   <p>Output device</p>'

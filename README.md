@@ -39,6 +39,27 @@ A20-OLinuXino-MICRO ──Ethernet / USB WiFi──> Lyrion Media Server (LMS)
 - **piCorePlayer-style favicon** and the pCP warranty/copyright footer on
   every page.
 
+### In the source tree after image 8 (next image)
+
+- **First-boot Setup Wizard** (`wizard.cgi`): a freshly flashed card sends
+  every page to one guided form until setup is finished — player name
+  (prefilled `Olimex-pCP-<mac>`), **LMS server IP**, timezone, Light/Dark
+  theme and an optional web UI password. Finishing writes the config, applies
+  the timezone and restarts squeezelite. The `/etc/a20-setup-done` marker is
+  created by the wizard (never baked into the image).
+- **Stylesheet cache-busting**: CSS links carry `?imgN` (the image number),
+  so a new image is never styled with a stale cached stylesheet.
+- **LMS web port setting** (`LMS_WEB_PORT`, default 9000): the Lyrion tab
+  gained an "LMS web port" field; all LMS links, status checks and JSON-RPC
+  calls use it (the local bundled LMS always stays on 9000).
+- **Display options** (Tweaks): untick **Player tabs**, **Controls bar**
+  and/or **Footer** to hide those bars on every page (kiosk-style);
+  the bottom theme tab and copyright line stay.
+- **Hostname setter** (Network Settings): set the Linux hostname
+  (`hostnamectl`, RFC 1123 label) — separate from the LMS player name.
+- **`pcp bs` / `pcp br`**: write a config backup, then shut down / reboot
+  (the command aborts if the backup fails).
+
 Image 7 (2026-12-28) added Backup & Restore (browser-side restore with a
 strict archive whitelist), the optional Web UI Password, Speaker Test, CPU
 pinning, the WiFi scan-picker, piCorePlayer cross-compatibility (player tabs
@@ -56,10 +77,10 @@ All of it is still here.
 |---|---|
 | **Main** | Controls bar above the banner on every page (Volume Up/Down, Previous/Next, Play, Stop), player info (name, LMS server + link, status, mode/track, volume, output), volume ±5, **Restart player / Reboot / Shutdown / Expand rootfs**, Config pages links, system info (CPU temp, uptime, memory, disk, IP/MAC), **Music Card Share (SMB)** on/off + share name, **Date & Time** (timezone, NTP servers, NTP on/off) |
 | **Squeezelite Settings** | Player name, LMS server IP, output-device dropdown, extra arguments with help and **Restore default**, **Speaker Test**, squeezelite self-update from SourceForge (armhf, integrity-checked) |
-| **Network Settings** | Wired DHCP or static IP with a **3-minute automatic rollback**, WiFi (SSID/PSK, **Scan for networks** picker), current-network info |
-| **Tweaks** | ALSA buffer/period, idle close (`-C`), buffers (`-b`), max sample rate, codecs, log level, **CPU pinning**, **Web UI Theme (Light/Dark)**, "Devices seen" list with descriptions, mixer controls (`squeezelite -L`) |
+| **Network Settings** | Wired DHCP or static IP with a **3-minute automatic rollback**, WiFi (SSID/PSK, **Scan for networks** picker), current-network info, **System Hostname** setter |
+| **Tweaks** | ALSA buffer/period, idle close (`-C`), buffers (`-b`), max sample rate, codecs, log level, **CPU pinning**, **Web UI Theme (Light/Dark)**, **Display Options** (hide player tabs / controls bar / footer), "Devices seen" list with descriptions, mixer controls (`squeezelite -L`) |
 | **Diagnostics** | Live summary, squeezelite status/log, audio devices, kernel audio messages, network, web server log, update log, system |
-| **Lyrion** | Local LMS status + version, start at boot, LMS interface links, Start/Stop/Restart, enable/disable at boot, Rescan library |
+| **Lyrion** | Local LMS status + version, start at boot, LMS interface links, **LMS web port** setting, Start/Stop/Restart, enable/disable at boot, Rescan library |
 | **About** | Versions (image, kernel, squeezelite, busybox), LMS link, option docs links, credits, security note |
 | **Config pages** (from Main) | **Backup & Restore**, **UI Password** |
 
@@ -77,6 +98,7 @@ pcp rescan | wipecache                            # LMS library
 pcp sls | slk | slr | sl                          # squeezelite start/kill/restart/status
 pcp rb | sd                                       # reboot / shutdown
 pcp bu                                            # config backup (same archive as the web UI)
+pcp bs | br                                       # config backup, then shutdown / reboot
 pcp help
 ```
 
@@ -96,6 +118,11 @@ pcp help
    router's DHCP lease list.
 4. Open `http://<board-ip>/`. SSH: `root` / `a20micro`.
 
+First web visit (next image, in the source tree): a **Setup Wizard** asks for
+the player name, LMS server IP, timezone, theme and an optional UI password,
+then opens the Main page. On image 8 set the LMS IP on **Squeezelite
+Settings** instead (see below).
+
 First boot: the root filesystem occupies ~1.1 GB. Press **Expand rootfs** on
 the Main page to grow partition + filesystem to fill the whole card.
 
@@ -107,6 +134,10 @@ server). On your LAN:
 **Squeezelite Settings > LMS server IP** → enter your Lyrion server's IP (or
 `127.0.0.1` to use the local LMS baked into the board) → **Save** (the player
 restarts automatically). The player then appears in LMS as `A20-Micro`.
+
+If your LMS web UI runs on a non-default port, set it on the **Lyrion** tab
+("LMS web port", default 9000) — the LMS links, status checks and JSON-RPC
+calls across the UI use it. The local bundled LMS always listens on 9000.
 
 ## Local LMS
 
