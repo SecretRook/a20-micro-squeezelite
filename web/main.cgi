@@ -10,9 +10,6 @@ did_action=""
 if [ -n "$FRM_action" ]; then
   case "$FRM_action" in
     lms_play)  pcp_lms_query play   '' >/dev/null 2>&1; did_action=1 ;;
-    lms_random)
-      # pCP controls bar "Random": play random tracks.
-      pcp_lms_query randomplay '"tracks"' >/dev/null 2>&1; did_action=1 ;;
     lms_pause) pcp_lms_query pause  '' >/dev/null 2>&1; did_action=1 ;;
     lms_stop)  pcp_lms_query stop   '' >/dev/null 2>&1; did_action=1 ;;
     lms_prev)  pcp_lms_query button '"jump_rew"' >/dev/null 2>&1; did_action=1 ;;
@@ -25,14 +22,6 @@ if [ -n "$FRM_action" ]; then
       v=$((v - 5)); pcp_set_lms_volume "$v"; did_action=1 ;;
     vol_set)
       pcp_set_lms_volume "$FRM_volume"; did_action=1 ;;
-    lms_mute)
-      pcp_lms_query mixer '"mute","1"'   >/dev/null 2>&1
-      pcp_lms_query mixer '"muting","1"' >/dev/null 2>&1
-      did_action=1 ;;
-    lms_unmute)
-      pcp_lms_query mixer '"mute","0"'   >/dev/null 2>&1
-      pcp_lms_query mixer '"muting","0"' >/dev/null 2>&1
-      did_action=1 ;;
     expandfs)
       # grow-only: extend partition 1 to the end of the card, then resize ext4.
       # Skips when the partition already fills the card.
@@ -99,8 +88,8 @@ lms_volume=$(pcp_get_lms_volume)
 lms_muting=$(pcp_get_lms_muting)
 [ "$lms_muting" = "1" ] && lms_volume="$lms_volume (muted)"
 
-# pCP puts the LMS controls toolbar above the banner on the Main Page.
-PCP_CONTROLS=yes
+# The LMS controls toolbar is emitted above the banner by pcp_page_start
+# (on every page).
 pcp_page_start "Main Page" main
 expanded=""
 [ "$FRM_expanded" = "1" ] && expanded='<p style="color:#008800;">Root filesystem expanded to fill the SD card.</p>'

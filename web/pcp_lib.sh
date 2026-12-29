@@ -193,39 +193,37 @@ FOOTER
 pcp_controls() {
   # pCP-style LMS controls toolbar (pcp-lms-functions pcp_controls) rendered
   # as a plain form so it works without JavaScript. Same ctrlbutton classes.
-  cat <<'CTRLTOP'
+  # Layout: 6 buttons on ONE row. .ctrlbutton is 132px float:left with
+  # margin-top:-12px, so 8+ buttons wrapped onto a second row and overlapped
+  # the first. Random, Mute and Unmute were dropped: only transport + volume
+  # (mute/unmute is available from LMS itself; the volume row still shows
+  # "(muted)" when the player is muted).
+  cat <<'CTRL'
 <table class="lmscontrols">
  <tr>
   <td>
    <p>
     <form method="post" action="/cgi-bin/main.cgi" style="display:inline;">
-CTRLTOP
-  cat <<'CTRL'
-     <button class="ctrlbutton" type="submit" name="action" value="lms_random">Random</button>
      <button class="ctrlbutton" type="submit" name="action" value="vol_up">Volume Up &#9650;</button>
      <button class="ctrlbutton" type="submit" name="action" value="vol_dn">Volume Down &#9660;</button>
      <button class="ctrlbutton" type="submit" name="action" value="lms_prev">&#9664;&#9664; Previous Track</button>
      <button class="ctrlbutton" type="submit" name="action" value="lms_next">Next Track &#9654;&#9654;</button>
      <button class="ctrlbutton" type="submit" name="action" value="lms_play">Play &#9654;</button>
      <button class="ctrlbutton" type="submit" name="action" value="lms_stop">Stop &#9632;</button>
-     <button class="ctrlbutton" type="submit" name="action" value="lms_mute">Mute</button>
-     <button class="ctrlbutton" type="submit" name="action" value="lms_unmute">Unmute</button>
-CTRL
-  cat <<'CTRLBOT'
     </form>
    </p>
   </td>
  </tr>
 </table>
-CTRLBOT
+CTRL
 }
 
 pcp_page_start() {
   # pcp_page_start <title> <nav-active>
-  # PCP_CONTROLS=yes -> emit the LMS controls toolbar above the banner,
-  # exactly where pCP puts it on the Main Page.
+  # The LMS controls toolbar sits ABOVE the banner on EVERY page (pCP puts
+  # it there too) - not only on the Main page.
   pcp_html_head "$1"
-  [ "$PCP_CONTROLS" = "yes" ] && pcp_controls
+  pcp_controls
   pcp_banner
   pcp_navigation "$2"
 }
