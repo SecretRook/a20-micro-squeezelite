@@ -82,7 +82,7 @@ pcp help
 
 ## Quick start
 
-1. Download `a20-micro-squeezelite-image7.zip` from
+1. Download `a20-micro-squeezelite-image8.zip` from
    [Releases](https://github.com/SecretRook/a20-micro-squeezelite/releases) and
    extract the `.img`.
 2. Write it to an SD card with **balenaEtcher**, or **Rufus in DD image mode**.
