@@ -47,6 +47,11 @@ LMS volume shows a muted state, press Unmute in the top controls bar.
 
 ## Local LMS (Lyrion tab)
 
+- **Off by default:** `lyrionmusicserver.service` is installed but not
+  enabled at boot, so every freshly flashed board is a player only. On the
+  board that should be the server: **Lyrion > Start** and, to keep it across
+  reboots, **ENABLE at boot** (or over SSH:
+  `systemctl enable --now lyrionmusicserver`).
 - Runs as systemd unit `lyrionmusicserver.service` under the service user
   `squeezeboxserver` (created at boot by `lms-setup.service`). Data lives in
   `/var/lib/squeezeboxserver`, logs in the journal

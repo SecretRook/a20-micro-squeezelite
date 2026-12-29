@@ -66,7 +66,9 @@ What it does:
      `lms.cgi`, `backup.cgi`, `security.cgi`, `login.cgi`), stylesheets,
      header image, Lyrion logo
    - systemd units: `squeezelite.service`, `squeezelite-web.service`,
-     `ipshow.service`, `lyrionmusicserver.service`, `lms-setup.service`
+     `ipshow.service`, `lyrionmusicserver.service` (installed but **not**
+     enabled — player-only default), `lms-setup.service` (enabled; creates
+     the LMS service user + dirs)
    - helpers: `slstart.sh`, `slupdate.sh`, `ipissue.sh`, `wait-clock.sh`,
      `lms-setup.sh`, `music-card-mount.sh`
    - udev rule `95-music-card.rules` (mount/unmount on card insert/remove),

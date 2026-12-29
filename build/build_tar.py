@@ -112,7 +112,10 @@ drop-in) and Network Settings gained a WiFi scan-picker (nmcli scan,
 strongest first, Use fills the SSID field). url-decode fix found live:
 /bin/sh is dash, whose printf %b has no \\xHH escape - pcp_urldecode now
 decodes %XX in awk (it had silently broken restore uploads and the
-login "next" target). This text lists the latest release first; the
+login "next" target). Default change: the local Lyrion Media Server is
+installed but NOT enabled at boot - the board is a player-only out of the
+box; start it and/or ENABLE at boot from the Lyrion tab when you want the
+board to be the server. This text lists the latest release first; the
 image 6 notes follow.
 Release notes for image 6 (pCP-look UI, verified against a live piCorePlayer 11): the
 web UI is rearranged to piCorePlayer layout - a transport/controls bar
@@ -877,9 +880,13 @@ exit 0
     add_from_bytes('/usr/lib/tmpfiles.d/samba.conf',
                    b'D /run/samba 0755 root root -\n', 0o644)
 
-    # Enablement symlink for LMS
-    add_symlink('/etc/systemd/system/multi-user.target.wants/lyrionmusicserver.service',
-                '/etc/systemd/system/lyrionmusicserver.service')
+    # LMS is installed but deliberately NOT enabled at boot: the board ships
+    # as a player-only (squeezelite) by default. The Lyrion tab's Start and
+    # "ENABLE at boot" buttons create this symlink on demand
+    # (systemctl enable lyrionmusicserver). lms-setup.service stays enabled so
+    # the service user + dirs exist before LMS is ever started.
+    # add_symlink('/etc/systemd/system/multi-user.target.wants/lyrionmusicserver.service',
+    #             '/etc/systemd/system/lyrionmusicserver.service')
 
     print('--- image 5 done ---')
 

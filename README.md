@@ -40,6 +40,9 @@ A20-OLinuXino-MICRO ──Ethernet / USB WiFi──> Lyrion Media Server (LMS)
   strongest first, "Use" fills the SSID field.
 - **Fix:** URL `%XX` decoding rewritten in awk (dash's `printf %b` has no
   `\xHH`), which also repairs restore uploads and the login `next` target.
+- **LMS is off by default:** the local Lyrion server is installed but not
+  started or enabled at boot — the board is a player-only out of the box.
+  Enable it on the Lyrion tab on the one board that should be the server.
 
 Image 6 brought the piCorePlayer-style layout (top controls bar, pCP-format
 footer, Lyrion tab, slot-for-slot nav), piCorePlayer server detection and a
@@ -92,6 +95,11 @@ restarts automatically). The player then appears in LMS as `A20-Micro`.
 Lyrion Media Server is installed on the board and controlled from the
 **Lyrion** tab (start/stop/restart, enable/disable at boot, rescan). It runs
 as its own service user. Local web UI: `http://<board-ip>:9000/`.
+
+**Off by default:** the board ships player-only. LMS is not started or enabled
+at boot until you press **Start** and/or **ENABLE at boot** on the Lyrion tab
+— so with several A20 boards on one LAN they all stay players until you pick
+the one that should be the server.
 
 ## Music card and Samba share
 
