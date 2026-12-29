@@ -74,7 +74,7 @@ echo '   <p>Player name</p>'
 pcp_row_mid
 echo "   <input class=\"large15\" type=\"text\" name=\"name\" value=\"$PLAYER_NAME\">"
 pcp_row_end
-echo '   <p>Specify the player name (-n)</p>'
+echo '   <p>Specify the player name (-n). Default when empty: Olimex-pCP-&lt;last 4 of the board MAC&gt; (e.g. Olimex-pCP-908F), so several boards never collide on one server</p>'
 pcp_row_close
 pcp_row_start odd
 echo '   <p>LMS server IP</p>'

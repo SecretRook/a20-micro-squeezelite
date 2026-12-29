@@ -220,9 +220,11 @@ CTRL
 
 pcp_page_start() {
   # pcp_page_start <title> <nav-active>
-  # The LMS controls toolbar sits ABOVE the banner on EVERY page (pCP puts
-  # it there too) - not only on the Main page.
+  # pCP page order: player-tabs toolbar (Help + detected pCP players + LMS),
+  # the LMS controls bar, the banner, then the nav - and ALL of it on every
+  # page, not only on the Main page.
   pcp_html_head "$1"
+  pcp_player_tabs
   pcp_controls
   pcp_banner
   pcp_navigation "$2"
@@ -297,9 +299,22 @@ pcp_clean_value() {
   printf '%s' "$1" | sed 's/"//g' | tr -d '\r\n'
 }
 
+pcp_default_player_name() {
+  # Default player name: Olimex-pCP-<last 4 hex of the wired MAC> - keeps
+  # several boards distinct on one LMS with zero configuration (user request
+  # 2026-12-29; "A20-Micro" on every fresh card would collide). The same
+  # logic lives in slstart.sh so the player and the UI always agree.
+  mac=$(cat /sys/class/net/end0/address 2>/dev/null)
+  [ -n "$mac" ] || mac=$(cat /sys/class/net/wlx*/address 2>/dev/null | head -n 1)
+  [ -n "$mac" ] || mac="00:00:00:00:00:00"
+  sfx=$(printf '%s' "$mac" | tr -d ':\n' | cut -c 9-12 | tr 'a-f' 'A-F')
+  echo "Olimex-pCP-$sfx"
+}
+
 pcp_load_config() {
   . "$CONFIG"
-  PLAYER_NAME=$(pcp_clean_value "${SL_NAME:-A20-Micro}")
+  PLAYER_NAME=$(pcp_clean_value "${SL_NAME}")
+  [ -n "$PLAYER_NAME" ] || PLAYER_NAME=$(pcp_default_player_name)
   SERVER_IP=$(pcp_clean_value "${SB_SERVER_IP:-10.1.1.30}")
   OUTPUT_DEVICE=$(pcp_clean_value "${SL_SOUNDCARD:-default}")
   EXTRA_ARGS=$(pcp_clean_value "${SB_EXTRA_ARGS:-}")
@@ -468,6 +483,61 @@ pcp_get_lms_version() {
   # Empty when the local server is off.
   v=$(pcp_json_val "$(pcp_lms_query version '"?"' 127.0.0.1)" _version)
   [ -n "$v" ] && echo "$v"
+}
+
+pcp_lms_players_list() {
+  # Connected players from the LAN LMS: JSON-RPC "players 0 999", parsed with
+  # awk (mawk-safe: RS is the single char '}'). Emits one NAME<TAB>IP<TAB>
+  # FIRMWARE line per squeezelite player whose firmware ends with pCP -
+  # exactly the filter pCP's playerstabs.cgi applies (case "*pCP"), so this
+  # list agrees with the tabs a real piCorePlayer shows. Our own player
+  # qualifies because the image patches the helo firmware to '2.0.0-pCP'
+  # (see build_tar.py patch_squeezelite_firmware).
+  pcp_lms_query players '"0","999"' | awk '
+    BEGIN { RS = "}" }
+    {
+      n = ""; ip = ""; mo = ""; fw = "";
+      if (match($0, /"name"[ \t]*:[ \t]*"[^"]*"/)) {
+        n = substr($0, RSTART, RLENGTH); sub(/^[^:]*:[ \t]*"/, "", n); sub(/"$/, "", n);
+      }
+      if (match($0, /"ip"[ \t]*:[ \t]*"[^"]*"/)) {
+        ip = substr($0, RSTART, RLENGTH); sub(/^[^:]*:[ \t]*"/, "", ip);
+        sub(/"$/, "", ip); sub(/:[0-9]+$/, "", ip);
+      }
+      if (match($0, /"model"[ \t]*:[ \t]*"[^"]*"/)) {
+        mo = substr($0, RSTART, RLENGTH); sub(/^[^:]*:[ \t]*"/, "", mo); sub(/"$/, "", mo);
+      }
+      if (match($0, /"firmware"[ \t]*:[ \t]*"[^"]*"/)) {
+        fw = substr($0, RSTART, RLENGTH); sub(/^[^:]*:[ \t]*"/, "", fw); sub(/"$/, "", fw);
+      }
+      gsub(/[<>&"]/, "", n);
+      if (mo == "squeezelite" && fw ~ /pCP$/) printf "%s\t%s\t%s\n", n, ip, fw;
+    }'
+}
+
+pcp_player_tabs() {
+  # pCP-style top toolbar (pCP order: this row, then the controls bar, then
+  # the banner): Help tab + one tab per detected pCP player + LMS version
+  # tab. Rendered server-side - no JavaScript needed. The active tab (this
+  # box's own IP) gets the tab7a style, like pCP. Names are clipped at 20
+  # chars and HTML-stripped, mirroring pCP's playerstabs.cgi.
+  echo '<!-- Start of player tabs toolbar -->'
+  echo '<p style="margin-top: -12px;">'
+  echo ' <a class="tab20" href="https://www.picoreplayer.org/main_about.shtml" title="Help" target="_blank">Help &#8599;</a>'
+  myips=" $(hostname -I 2>/dev/null) "
+  pcp_lms_players_list | while IFS="$(printf '\t')" read -r name ip fw; do
+    st=tab7
+    case "$myips" in *" $ip "*) st=tab7a ;; esac
+    short=$(printf '%s' "$name" | cut -c 1-20)
+    echo "  <a class=\"$st\" href=\"http://$ip/cgi-bin/main.cgi\" title=\"$ip\">$short</a>"
+  done
+  lmsv=$(pcp_get_lms_version)
+  if [ -n "$lmsv" ]; then
+    echo "  <a class=\"tab20\" href=\"http://$SERVER_IP:9000/\" title=\"$SERVER_IP\" target=\"_blank\">LMS v$lmsv</a>"
+  fi
+  echo '</p>'
+  echo '<div class="tab7end">A20 MICRO</div>'
+  echo '<!-- End of player tabs toolbar -->'
 }
 
 # ------------------------------------------------------------------ samba share

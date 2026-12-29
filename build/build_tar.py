@@ -16,8 +16,10 @@ ROOT_PASSWORD_HASH = '$6$2n94IUGV2EW2lUHd$gleeUMzLsnG0Nz9LY62.cY2pdsUjzScscKiFjh
 etc_default = '''# Defaults for squeezelite (A20-OLinuXino-MICRO player)
 # Managed by the A20 MICRO web UI (/var/www/squeezelite/cgi-bin)
 
-# Player name shown in LMS
-SL_NAME="A20-Micro"
+# Player name shown in LMS. EMPTY = Olimex-pCP-<last 4 hex of the wired MAC>
+# (computed by slstart.sh / pcp_lib.sh) so several boards on one LMS never
+# collide. Set a fixed name here or on the Squeezelite Settings page to override.
+SL_NAME=""
 
 # ALSA output device
 SL_SOUNDCARD="plughw:CARD=sun4icodec,DEV=0"
@@ -121,6 +123,18 @@ Track, Next Track, Play, Stop) so the bar always fits on one row (the
 pCP ctrlbutton CSS floats 132px buttons with margin-top:-12px; 8+ buttons
 wrapped onto a second row and overlapped), and the bar is now shown above
 the banner on EVERY page (pcp_page_start), not only on the Main page.
+Cross-compatibility with piCorePlayer: every page now opens with pCP's
+top toolbar row (Help tab + one tab per detected pCP player + LMS version
+tab, same players filter as pCP's playerstabs.cgi: LMS "players" list,
+model squeezelite, firmware ending pCP, active tab = this box). To make
+the board appear in OTHER pCP boxes' player lists too, the squeezelite
+binary's helo firmware literal is patched in place from '2.0.0-1612' to
+'v2.0.0-pCP' (pCP's builds carry the same pCP suffix; -v output and the
+actual build stay 2.0.0-1612). Player naming: the default name is now
+Olimex-pCP-<last 4 hex of the wired MAC> (e.g. Olimex-pCP-908F) instead
+of a fixed A20-Micro on every card - several boards never collide on one
+server; set a name on Squeezelite Settings to override. The suffix is the
+last 4 hex chars of the MAC (cut -c 9-12 after stripping colons).
 This text lists the latest release first; the image 6 notes follow.
 Release notes for image 6 (pCP-look UI, verified against a live piCorePlayer 11): the
 web UI is rearranged to piCorePlayer layout - a transport/controls bar
@@ -580,6 +594,26 @@ def merge_lms_data_tar(tf, tar_path):
     return added
 
 
+def patch_squeezelite_firmware(data: bytes) -> bytes:
+    """pCP compatibility marker. pCP's playerstabs.cgi (top player-tab bar,
+    fetched by setplayertabs() in piCorePlayer.js) only lists players whose
+    LMS 'firmware' field ends with pCP (case "*pCP"). pCP's own squeezelite
+    builds report e.g. '2.0.0-1524-pCP'; our Ralphy generic build reports
+    '2.0.0-1612' and is silently excluded. The helo firmware comes from the
+    binary literal 'Firmware=2.0.0-1612' (slimproto capabilities) - patch it
+    IN PLACE, same length (no NUL games: squeezelite sends the capability
+    buffer with its original size, so an embedded NUL would reach LMS -
+    found live 2026-12-29), so the player reports 'v2.0.0-pCP' and appears
+    in every pCP instance's player list (and in our own top bar via
+    pcp_lms_players_list). Reversible: only this literal changes."""
+    old = b'Firmware=2.0.0-1612'
+    new = b'Firmware=v2.0.0-pCP'
+    if old in data:
+        return data.replace(old, new, 1)
+    print('WARNING: squeezelite Firmware literal not found - no pCP marker patch')
+    return data
+
+
 def _unix_mode(rel: str) -> int:
     """Unix mode for a staged file. Windows stat() modes are useless (0666
     for everything writable, learned live 2026-12-27: staged binaries had no
@@ -668,7 +702,7 @@ with tarfile.open(OUT, mode='w:gz', compresslevel=6) as tf:
     add_from_file('/etc/systemd/system/ipshow.service', WEB / 'ipshow.service', 0o644)
 
     # --- programs
-    add_from_file('/usr/bin/squeezelite', SQ, 0o755)
+    add_from_bytes('/usr/bin/squeezelite', patch_squeezelite_firmware(SQ.read_bytes()), 0o755)
     add_from_file('/usr/local/bin/slstart.sh', WORK / 'slstart.sh', 0o755)
     add_from_file('/usr/local/bin/slupdate.sh', WEB / 'slupdate.sh', 0o755)
     add_from_file('/usr/local/bin/ipissue.sh', WEB / 'ipissue.sh', 0o755)

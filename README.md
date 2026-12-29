@@ -43,6 +43,15 @@ A20-OLinuXino-MICRO ──Ethernet / USB WiFi──> Lyrion Media Server (LMS)
 - **LMS is off by default:** the local Lyrion server is installed but not
   started or enabled at boot — the board is a player-only out of the box.
   Enable it on the Lyrion tab on the one board that should be the server.
+- **piCorePlayer cross-compatibility:** every page opens with pCP's top
+  toolbar — Help tab, one tab per detected pCP player (same filter as pCP's
+  `playerstabs.cgi`), and the LMS version tab. The board also appears **in
+  other pCP boxes' player lists**: the squeezelite helo firmware literal is
+  patched in place to `v2.0.0-pCP` (pCP only lists players whose firmware
+  ends with pCP; the actual build stays 2.0.0-1612).
+- **Distinct default player name:** `Olimex-pCP-<last 4 hex of the MAC>`
+  (e.g. `Olimex-pCP-908F`) instead of a fixed name on every card — several
+  boards never collide on one LMS. Override on Squeezelite Settings.
 - **Controls bar:** a single clean row of 6 buttons — Volume Up/Down,
   Previous, Next, Play, Stop — shown above the banner on **every** page
   (not just Main). Random, Mute and Unmute were dropped (the old 9 buttons
