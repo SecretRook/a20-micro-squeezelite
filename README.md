@@ -45,6 +45,21 @@ A20-OLinuXino-MICRO ──Ethernet / USB WiFi──> Lyrion Media Server (LMS)
 - **`pcp bs` / `pcp br`**: write a config backup, then shut down / reboot
   (the command aborts if the backup fails).
 
+In the source tree after image 9 (next image build):
+
+- **Software update check** (About page): compares the installed image number
+  with the latest GitHub release tag using one read-only request to the GitHub
+  Releases API (cached 12 h in `/var/lib/a20-update-check`, 8 s timeout; last
+  good result is kept when GitHub is unreachable). The About page shows
+  "update available: image N - see <release link>", "up to date" or a failure
+  message, with a **Check now** button; when a newer image exists the footer of
+  every page adds a highlighted `update available: image N` link. Nothing is
+  downloaded or installed from the web UI - updating is still downloading the
+  zip and flashing a card.
+- **Lyrion "Start at boot" verified** (no code change): enabling the local LMS
+  with **ENABLE at boot** on the Lyrion tab survives a reboot - LMS 9.1.1 comes
+  up clean through the `wait-clock` guard with all services active.
+
 Image 8 (2026-12-29) added the Light/Dark theme and footer theme tab, the
 `pcp` command-line tool, the piCorePlayer parity audit (Random button, 7
 controls, ✔/✘ glyphs, Update Squeezelite / Diagnostics / Stop rows, command
@@ -72,7 +87,7 @@ All of it is still here.
 | **Tweaks** | ALSA buffer/period, idle close (`-C`), buffers (`-b`), max sample rate, codecs, log level, **CPU pinning**, **Web UI Theme (Light/Dark)**, **Display Options** (hide player tabs / controls bar / footer), **Auto Start** (boot favourite / LMS CLI command), "Devices seen" list with descriptions, mixer controls (`squeezelite -L`) |
 | **Diagnostics** | Live summary, squeezelite status/log, audio devices, kernel audio messages, network, web server log, update log, system |
 | **Lyrion** | Local LMS status + version, start at boot, LMS interface links, **LMS web port** setting, Start/Stop/Restart, enable/disable at boot, Rescan library |
-| **About** | Versions (image, kernel, squeezelite, busybox), LMS link, option docs links, credits, security note |
+| **About** | Versions (image, kernel, squeezelite, busybox), LMS link, **Software Update** check (GitHub latest release, read-only; "Check now"), option docs links, credits, security note |
 | **Config pages** (from Main) | **Backup & Restore**, **UI Password** |
 
 ## Command line (SSH)
@@ -139,7 +154,8 @@ as its own service user. Local web UI: `http://<board-ip>:9000/`.
 **Off by default:** the board ships player-only. LMS is not started or enabled
 at boot until you press **Start** and/or **ENABLE at boot** on the Lyrion tab
 — so with several A20 boards on one LAN they all stay players until you pick
-the one that should be the server.
+the one that should be the server. **ENABLE at boot** survives a reboot: the
+service starts cleanly through its `wait-clock` guard (no RTC on the board).
 
 ## Music card and Samba share
 

@@ -28,6 +28,15 @@ WIZARD_MARKER="${WIZARD_MARKER:-/etc/a20-setup-done}"
 AUTOSTART_LOG="${AUTOSTART_LOG:-/var/log/a20-autostart.log}"
 AUTOSTART_TRIES="${AUTOSTART_TRIES:-5}"
 AUTOSTART_DELAY="${AUTOSTART_DELAY:-1}"
+# Update check (Phase C item 10): compares the image number in VERSION_FILE
+# with the latest GitHub release tag (one GET to the Releases API, cached in
+# UPDATE_CACHE for UPDATE_TTL seconds). Read-only: it never downloads or
+# installs anything - updating is still "download the zip and flash a card".
+UPDATE_API="${UPDATE_API:-https://api.github.com/repos/SecretRook/a20-micro-squeezelite/releases/latest}"
+UPDATE_CACHE="${UPDATE_CACHE:-/var/lib/a20-update-check}"
+UPDATE_TTL="${UPDATE_TTL:-43200}"
+UPDATE_TIMEOUT="${UPDATE_TIMEOUT:-8}"
+RELEASES_URL="${RELEASES_URL:-https://github.com/SecretRook/a20-micro-squeezelite/releases}"
 
 # ----------------------------------------------------------------- form input
 
@@ -240,11 +249,12 @@ pcp_footer() {
   fi
   slv=$(pcp_get_squeezelite_version 2>/dev/null)
   [ -n "$slv" ] || slv="-"
+  upd=$(pcp_update_notice 2>/dev/null)
   ts=$(date '+%Y-%m-%d %H:%M %Z' 2>/dev/null)
   cat <<FOOTER
 <table class="bgblack">
  <tr>
-  <td><p class="footer">$name &nbsp;|&nbsp; A20 MICRO Squeezelite &nbsp;|&nbsp; linux $(uname -r) ($(uname -m)) &nbsp;|&nbsp; Squeezelite v$slv$seg &nbsp;|&nbsp; $ts</p></td>
+  <td><p class="footer">$name &nbsp;|&nbsp; A20 MICRO Squeezelite &nbsp;|&nbsp; linux $(uname -r) ($(uname -m)) &nbsp;|&nbsp; Squeezelite v$slv$seg$upd &nbsp;|&nbsp; $ts</p></td>
  </tr>
 </table>
 FOOTER
@@ -1166,6 +1176,93 @@ pcp_autostart_run() {
     return $?
   fi
   return 0
+}
+
+# ------------------------------------------------------------------ update check
+
+pcp_image_number() {
+  # Image number from the first line of a version stamp ("... image 9 ...").
+  f="${1:-$VERSION_FILE}"
+  [ -r "$f" ] || return 0
+  head -n 1 "$f" 2>/dev/null | sed -n 's/.*[Ii][Mm][Aa][Gg][Ee] \([0-9][0-9]*\).*/\1/p'
+}
+
+pcp_update_cache_val() {
+  # pcp_update_cache_val <image|tag|checked>: one cached field ("" when absent
+  # or malformed - the cache file is never trusted for HTML or arithmetic).
+  [ -r "$UPDATE_CACHE" ] || return 0
+  case "$1" in
+    image|tag|checked) : ;;
+    *) return 0 ;;
+  esac
+  _ucv=$(sed -n "s/^$1=//p" "$UPDATE_CACHE" 2>/dev/null | head -n 1)
+  case "$1" in
+    image|checked) case "$_ucv" in *[!0-9]*) _ucv="" ;; esac ;;
+    tag) case "$_ucv" in *[!A-Za-z0-9._-]*) _ucv="" ;; esac ;;
+  esac
+  printf '%s' "$_ucv"
+}
+
+pcp_update_fetch() {
+  # One GET to the GitHub Releases API. Parses the latest release tag
+  # ("olimex-a20-image9" -> image 9) and caches image/tag/checked. Returns 1
+  # on any network/parse problem and leaves an existing cache untouched.
+  _uf_resp=$("$WGET" -q --timeout="${UPDATE_TIMEOUT:-8}" --tries=1 -O- "$UPDATE_API" 2>/dev/null)
+  [ -n "$_uf_resp" ] || return 1
+  _uf_tag=$(printf '%s' "$_uf_resp" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+  case "$_uf_tag" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
+  _uf_latest=$(printf '%s' "$_uf_tag" | sed -n 's/.*image\([0-9][0-9]*\)$/\1/p')
+  [ -n "$_uf_latest" ] || return 1
+  _uf_dir=$(dirname "$UPDATE_CACHE")
+  [ -d "$_uf_dir" ] || mkdir -p "$_uf_dir" 2>/dev/null || return 1
+  _uf_tmp="$UPDATE_CACHE.$$"
+  printf 'image=%s\ntag=%s\nchecked=%s\n' "$_uf_latest" "$_uf_tag" "$(date +%s)" > "$_uf_tmp" 2>/dev/null || return 1
+  mv -f "$_uf_tmp" "$UPDATE_CACHE" 2>/dev/null || { rm -f "$_uf_tmp"; return 1; }
+  return 0
+}
+
+pcp_update_check() {
+  # pcp_update_check [force]: refresh the cached release info when it is
+  # missing or older than UPDATE_TTL (or immediately with "force"). Returns 0
+  # when a result is available (fresh, refreshed, or a previous cache kept
+  # after a failed refresh), 1 when nothing could be obtained.
+  _uc_now=$(date +%s 2>/dev/null)
+  _uc_checked=$(pcp_update_cache_val checked)
+  _uc_latest=$(pcp_update_cache_val image)
+  _uc_ttl="${UPDATE_TTL:-43200}"
+  case "$_uc_now" in ''|*[!0-9]*) _uc_now=0 ;; esac
+  case "$_uc_ttl" in ''|*[!0-9]*) _uc_ttl=43200 ;; esac
+  if [ "$1" != "force" ] && [ -n "$_uc_checked" ] && [ -n "$_uc_latest" ]; then
+    _uc_age=$((_uc_now - _uc_checked))
+    if [ "$_uc_age" -ge 0 ] && [ "$_uc_age" -lt "$_uc_ttl" ]; then
+      return 0
+    fi
+  fi
+  pcp_update_fetch && return 0
+  # Refresh failed: keep using a previous result when there is one.
+  [ -n "$(pcp_update_cache_val image)" ] && return 0
+  return 1
+}
+
+pcp_update_available() {
+  # Print the newer image number when the cached check shows one is released
+  # (latest > installed), else print nothing.
+  cur=$(pcp_image_number)
+  latest=$(pcp_update_cache_val image)
+  case "$cur" in ''|*[!0-9]*) return 0 ;; esac
+  case "$latest" in ''|*[!0-9]*) return 0 ;; esac
+  if [ "$latest" -gt "$cur" ]; then
+    printf '%s' "$latest"
+  fi
+  return 0
+}
+
+pcp_update_notice() {
+  # Footer notice (cached result only - never fetches in the page frame):
+  # empty unless a newer image is available.
+  latest=$(pcp_update_available)
+  [ -n "$latest" ] || return 0
+  printf ' &nbsp;|&nbsp; <a href="%s/latest" target="_blank" title="newer image on GitHub" style="color:#ffd24d;">update available: image %s</a>' "$RELEASES_URL" "$latest"
 }
 
 # ------------------------------------------------------------------ system info
