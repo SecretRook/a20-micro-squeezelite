@@ -18,6 +18,48 @@ A20-OLinuXino-MICRO ──Ethernet / USB WiFi──> Lyrion Media Server (LMS)
         └─ optional local LMS on the board itself (port 9000)
 ```
 
+## What's new in image 11 (2026-12-30)
+
+Release zip: `a20-micro-squeezelite-image11.zip` (GitHub release
+[olimex-a20-image11](https://github.com/SecretRook/a20-micro-squeezelite/releases/tag/olimex-a20-image11)).
+
+- **The Lyrion web UI works out of the box.** Earlier images staged every file
+  with mtime 0 (epoch) and Lyrion's Template::Provider treats mtime-0 templates
+  as nonexistent, so every LMS web page returned 200 with 0 bytes until the
+  files were touched by hand. The build now stamps real mtimes, so the
+  first-boot setup wizard at `http://<board>:9000` renders immediately.
+- **LMS server picker** (Squeezelite Settings): an "LMS Servers Found"
+  fieldset — "Scan for LMS servers" broadcasts the Slim discovery query (UDP
+  3483) and lists every answering server with name and IP; a **Use** button per
+  server re-points the player at that server (only the server IP changes) and
+  restarts squeezelite.
+- **WiFi extras** (Network Settings, piCorePlayer parity): WiFi radio on/off
+  buttons, a WiFi country-code selector (`00` = world plus the 10 most common
+  ISO codes; saved to the config and applied to the running wpa_supplicant,
+  with a boot-time oneshot `wifi-country.service` re-applying it), DHCP or
+  static IP for the WiFi adapter (same 3-minute rollback safety as wired), and
+  a Recovery snapshot row that restores the previous WiFi profile after a bad
+  apply.
+- **SSH Access** on the Security page: Turn SSH off/on buttons (the web UI
+  keeps working either way).
+- **Diagnostics audio view gained an alsacap section** dumping the card's ALSA
+  hardware params ("busy" is normal while squeezelite holds the device).
+- **LMS playlists folder fix**: playlists now live in
+  `/var/lib/squeezeboxserver/playlists` (writable by the LMS user, survives
+  music-card swaps) instead of the read-only music card.
+- **Power-loss resilience**: `a20-backup.sh` saves the config, LMS prefs and
+  playlists to the MUSIC card (`/media/music/a20-backup`, keeps the newest 4,
+  exits silently when no card) on a systemd timer at boot + weekly; the journal
+  is RAM-only (`Storage=volatile`); the root filesystem is fsck'd at every
+  boot. Lost board = reflash this image + restore the newest backup tarball +
+  reboot. The web UI password file is deliberately NOT in the backup (the music
+  card is guest-readable over SMB).
+- **Power button**: a short press of the board's power key does a clean systemd
+  shutdown (services stop, rootfs remounted read-only before halt; ~4 s hold =
+  PMIC hardware off). Safe to unplug once halted.
+- Carried over from image 10: Jivelite 8 on the HDMI output (Tweaks > Display
+  (Jivelite on HDMI)), headless-safe wrapper, Xorg modesetting.
+
 ## What's new in image 10 (2026-12-30)
 
 - **Jivelite on HDMI** (Tweaks > Display (Jivelite on HDMI)): the Squeezebox
@@ -154,7 +196,7 @@ pcp help
 
 ## Quick start
 
-1. Download the latest image zip (`a20-micro-squeezelite-image10.zip`) from
+1. Download the latest image zip (`a20-micro-squeezelite-image11.zip`) from
    [Releases](https://github.com/SecretRook/a20-micro-squeezelite/releases) and
    extract the `.img`.
 2. Write it to an SD card with **balenaEtcher**, or **Rufus in DD image mode**.

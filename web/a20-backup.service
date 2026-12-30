@@ -1,0 +1,7 @@
+[Unit]
+Description=A20 MICRO config backup to the music card
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/a20-backup.sh

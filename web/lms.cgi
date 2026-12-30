@@ -69,6 +69,13 @@ lms_conn=$(pcp_get_lms_connection)
 lms_ver=$(pcp_get_lms_version)
 [ -n "$lms_ver" ] || lms_ver="-"
 board_ip=$(pcp_get_ip)
+# Local-interface link only when the local server is actually running
+# (a dead link invited clicks when LMS was stopped - user report 2026-12-30).
+if [ "$lms_svc_state" = "active" ]; then
+  lms_local_link="<a href=\"http://$board_ip:9000/\" target=\"_blank\">local ($board_ip)</a>"
+else
+  lms_local_link="local ($board_ip) - <b>not running</b> (Start LMS below)"
+fi
 
 pcp_page_start "Lyrion" lms
 
@@ -106,7 +113,7 @@ pcp_row_close
 pcp_row_start even
 echo '   <p>LMS Interface</p>'
 pcp_row_mid
-echo "   <p><a href=\"http://$board_ip:9000/\" target=\"_blank\">local ($board_ip)</a> &nbsp;-&nbsp; <a href=\"http://$SERVER_IP:$LMS_WEB_PORT/\" target=\"_blank\">LAN ($SERVER_IP)</a></p>"
+echo "   <p>$lms_local_link &nbsp;-&nbsp; <a href=\"http://$SERVER_IP:$LMS_WEB_PORT/\" target=\"_blank\">LAN ($SERVER_IP)</a></p>"
 pcp_row_end
 echo '   <p>open the Lyrion web UI - local or the LAN server</p>'
 pcp_row_close

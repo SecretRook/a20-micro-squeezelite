@@ -9,12 +9,18 @@ directory that holds the inputs below.
 The repo carries the two build scripts plus everything that is original to
 this project:
 
-- `build/build_tar.py` — rootfs overlay + patching (the big one)
-- `build/build_final.py` — splices the bootloader area and the new rootfs
-- `build/slstart.sh` — squeezelite command-line launcher (installed to `/usr/local/bin`)
-- `web/` — every web UI page + assets
-- `extra/` — binaries that ship as-is: `pcp` (pCP-style CLI) and `pcpd_cli`
-  (piCorePlayer UDP-50435 discovery client, both armhf)
+- `build/build_tar.py` – rootfs overlay + patching (the big one)
+- `build/build_final.py` – splices the bootloader area and the new rootfs
+- `build/slstart.sh` – squeezelite command-line launcher (installed to `/usr/local/bin`)
+- `web/` – every web UI page + assets, plus the image-11 helpers:
+  `wifi-country.sh` + `wifi-country.service` (boot-time WiFi country re-apply)
+  and the power-loss package `a20-backup.sh` + `a20-backup.service` +
+  `a20-backup.timer` + `a20-journald-volatile.conf` (RAM journal drop-in)
+- `extra/` – binaries that ship as-is: `pcp` (pCP-style CLI), `pcpd_cli`
+  (piCorePlayer UDP-50435 discovery client, both armhf), `alsacap` (ALSA
+  hardware-parameter dump tool, armhf — Diagnostics audio view) and
+  `lmsdiscovery` (perl UDP-3483 Slim discovery client used by the LMS server
+  picker on Squeezelite Settings)
 - `pcp-assets/css/` — piCorePlayer 11.1.0 stylesheets
 
 Everything else is third-party and is **not** in the repo. `build_tar.py`
@@ -73,18 +79,24 @@ What it does:
      use, so every fresh card runs the wizard once.
    - systemd units: `squeezelite.service`, `squeezelite-web.service`,
      `ipshow.service`, `lyrionmusicserver.service` (installed but **not**
-     enabled — player-only default), `lms-setup.service` (enabled; creates
+     enabled – player-only default), `lms-setup.service` (enabled; creates
      the LMS service user + dirs), `a20-autostart.service` (enabled oneshot;
      runs `/usr/local/bin/a20-autostart.sh` after squeezelite/LMS at boot),
-     `jivelite.service` (image 10; installed but **not** enabled — the HDMI
-     on-screen UI is opt-in from Tweaks)
+     `jivelite.service` (image 10; installed but **not** enabled – the HDMI
+     on-screen UI is opt-in from Tweaks), `wifi-country.service` (image 11;
+     oneshot, re-applies `WIFI_COUNTRY` to wpa_supplicant at boot, no-op for
+     `00`), `a20-backup.service` + `a20-backup.timer` (image 11; config + LMS
+     prefs backup to the MUSIC card at boot + weekly, newest 4 kept)
    - helpers: `slstart.sh`, `slupdate.sh`, `ipissue.sh`, `wait-clock.sh`,
      `lms-setup.sh`, `music-card-mount.sh`, `a20-autostart.sh`,
      `jivelite-start.sh` (waits for an HDMI display, then `xinit` + Xorg on
-     VT1; always exits 0 so systemd never marks a clean stop as failed)
+     VT1; always exits 0 so systemd never marks a clean stop as failed),
+     `wifi-country.sh` (image 11), `a20-backup.sh` (image 11)
    - udev rule `95-music-card.rules` (mount/unmount on card insert/remove),
      tmpfiles entry for `/run/samba`, `/etc/default/squeezelite`,
-     `/etc/default/lyrionmusicserver`
+     `/etc/default/lyrionmusicserver`, journald drop-in
+     `/etc/systemd/journald.conf.d/a20-volatile.conf` (image 11;
+     `Storage=volatile` RAM journal)
    - version stamp `/etc/a20-image-version` (shown on the About page)
 4. Merges Lyrion Media Server (`lms_extract/data.tar` + `lms_perl`), the
    Samba/exFAT/CIFS files (`img5_files`), the Xorg stack (`xorg_files.tar`,

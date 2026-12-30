@@ -24,6 +24,17 @@ if [ -n "$FRM_action" ]; then
       rm -f "$A20_AUTH_FILE"
       pcp_redirect "/cgi-bin/security.cgi?msg=disabled"
       ;;
+    ssh_off)
+      # SSH on/off toggle (Phase D item 16): stop + do not start at boot
+      systemctl disable --now ssh.service >/dev/null 2>&1 \
+        || pcp_redirect "/cgi-bin/security.cgi?err=ssh"
+      pcp_redirect "/cgi-bin/security.cgi?msg=sshoff"
+      ;;
+    ssh_on)
+      systemctl enable --now ssh.service >/dev/null 2>&1 \
+        || pcp_redirect "/cgi-bin/security.cgi?err=ssh"
+      pcp_redirect "/cgi-bin/security.cgi?msg=sshon"
+      ;;
     logout)
       pcp_redirect "/cgi-bin/login.cgi?action=logout"
       ;;
@@ -45,13 +56,20 @@ msg=""
 case "$FRM_msg" in
   saved)    msg="<p style=\"color:#008800;\">Password set. The web UI now asks for these credentials.</p>" ;;
   disabled) msg="<p style=\"color:#008800;\">Password protection disabled - the web UI is open again.</p>" ;;
+  sshoff)   msg="<p style=\"color:#008800;\">SSH turned off: the service is stopped and will not start at boot. Turn it back on below whenever you need it.</p>" ;;
+  sshon)    msg="<p style=\"color:#008800;\">SSH turned on: the service is enabled at boot and running again (port 22).</p>" ;;
 esac
 case "$FRM_err" in
   user)     msg="<p style=\"color:#cc0000;\">Username must be 1-32 characters: letters, digits, dot, dash, underscore.</p>" ;;
   short)    msg="<p style=\"color:#cc0000;\">Password must be at least 6 characters.</p>" ;;
   mismatch) msg="<p style=\"color:#cc0000;\">The two passwords do not match.</p>" ;;
   write)    msg="<p style=\"color:#cc0000;\">Could not write the password file (openssl missing?).</p>" ;;
+  ssh)      msg="<p style=\"color:#cc0000;\">systemctl could not change the SSH service state.</p>" ;;
 esac
+SSH_ACTIVE=$(systemctl is-active ssh 2>/dev/null)
+[ -n "$SSH_ACTIVE" ] || SSH_ACTIVE=unknown
+SSH_BOOT=$(systemctl is-enabled ssh 2>/dev/null)
+[ -n "$SSH_BOOT" ] || SSH_BOOT=unknown
 
 pcp_page_start "Security" ""
 echo "$msg"
@@ -144,6 +162,32 @@ else
   pcp_table_end
   echo '</form>'
 fi
+
+# SSH on/off (Phase D item 16): systemctl disable --now / enable --now ssh.service
+if [ "$SSH_ACTIVE" = "active" ] || [ "$SSH_BOOT" = "enabled" ]; then
+  ssh_btn='<button type="submit" name="action" value="ssh_off">Turn SSH off</button>'
+else
+  ssh_btn='<button type="submit" name="action" value="ssh_on">Turn SSH on</button>'
+fi
+echo '<form method="post" action="/cgi-bin/security.cgi">'
+pcp_table_top "SSH Access"
+pcp_row_start even
+echo '   <p>SSH service</p>'
+pcp_row_mid
+echo "   <p>$(pcp_status_html "$SSH_ACTIVE") - start at boot: $(pcp_status_html "$SSH_BOOT")</p>"
+pcp_row_end
+echo '   <p>sshd on port 22, root login with the image password</p>'
+pcp_row_close
+pcp_row_start odd
+echo '   <p>Note</p>'
+pcp_row_mid
+echo '   <p>Turn SSH off when you do not need shell access. While SSH is off it can only be turned back on from this web page; if the web UI is also unreachable, recovery needs a re-flash.</p>'
+pcp_row_end
+echo '   <p>the web UI stays available either way</p>'
+pcp_row_close
+pcp_buttons_row "$ssh_btn"
+pcp_table_end
+echo '</form>'
 
 pcp_table_top "Back"
 pcp_buttons_row '<a href="/cgi-bin/main.cgi">Go to Main Page</a>'

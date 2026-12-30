@@ -40,6 +40,12 @@ RELEASES_URL="${RELEASES_URL:-https://github.com/SecretRook/a20-micro-squeezelit
 # systemd unit paths (harness safety; Jivelite = image 10).
 JIVELITE_UNIT="${JIVELITE_UNIT:-/etc/systemd/system/jivelite.service}"
 LMS_UNIT="${LMS_UNIT:-/etc/systemd/system/lyrionmusicserver.service}"
+# alsacap (Phase D item 22): tiny ALSA capability lister from the pCP 11.1
+# armhf image (links only libasound + libc, runs on this board unchanged).
+ALSACAP="${ALSACAP:-/usr/local/bin/alsacap}"
+# lmsdiscovery: Slim Discovery Protocol helper (perl, UDP 3483 broadcast) -
+# prints "name<TAB>ip" per LMS server on the LAN (Phase D server picker).
+LMSDISCOVER="${LMSDISCOVER:-/usr/local/bin/lmsdiscovery}"
 
 # ----------------------------------------------------------------- form input
 
@@ -127,6 +133,7 @@ pcp_parse_form() {
   FRM_a_s_fav=""
   FRM_autostartlms=""
   FRM_a_s_lms=""
+  FRM_wifi_country=""
   if [ "$REQUEST_METHOD" = "POST" ] && [ -n "$CONTENT_LENGTH" ]; then
     body=$(head -c "$CONTENT_LENGTH" 2>/dev/null)
     pcp_parse_query "$body"
@@ -466,6 +473,17 @@ pcp_autostart_clean() {
   printf '%s' "$1" | tr -d '\r\n"' | sed 's/`//g; s/\$//g; s/\\//g' | cut -c 1-254
 }
 
+pcp_country_clean() {
+  # WiFi regulatory country code (Phase D item 15): "00" = world (default) or
+  # an ISO 3166-1 alpha-2 code such as AU. Anything else falls back to 00.
+  c=$(printf '%s' "$1" | tr 'a-z' 'A-Z' | tr -d ' \r\n')
+  case "$c" in
+    00) echo 00 ;;
+    [A-Z][A-Z]) echo "$c" ;;
+    *) echo 00 ;;
+  esac
+}
+
 pcp_default_player_name() {
   # Default player name: Olimex-pCP-<last 4 hex of the wired MAC> - keeps
   # several boards distinct on one LMS with zero configuration (user request
@@ -499,6 +517,8 @@ pcp_load_config() {
   SL_CLOSE=$(pcp_clean_value "${SL_CLOSE:-}")
   SL_BUFFERS=$(pcp_clean_value "${SL_BUFFERS:-}")
   SMB_NAME=$(pcp_clean_value "${SMB_NAME:-}")
+  # WiFi regulatory country code (Network page): 00 = world or ISO alpha-2
+  WIFI_COUNTRY=$(pcp_country_clean "${WIFI_COUNTRY:-00}")
   # LMS web port (pCP LMSWEBPORT): web UI + JSON-RPC port of the LAN server.
   LMS_WEB_PORT=$(pcp_clean_value "${LMS_WEB_PORT:-9000}")
   case "$LMS_WEB_PORT" in ''|*[!0-9]*) LMS_WEB_PORT=9000 ;; esac
@@ -561,6 +581,7 @@ pcp_write_config() {
   [ -n "$SL_UI_TABS" ] || SL_UI_TABS=1
   [ -n "$SL_UI_CONTROLS" ] || SL_UI_CONTROLS=1
   [ -n "$SL_UI_FOOTER" ] || SL_UI_FOOTER=1
+  WIFI_COUNTRY=$(pcp_country_clean "${WIFI_COUNTRY:-00}")
   AUTOSTARTFAV=$(pcp_autostart_clean "${AUTOSTARTFAV:-}")
   AUTOSTARTLMS=$(pcp_autostart_clean "${AUTOSTARTLMS:-}")
   [ "$A_S_FAV" = "Enabled" ] || A_S_FAV=Disabled
@@ -607,6 +628,10 @@ LMS_WEB_PORT="$LMS_WEB_PORT"
 SL_UI_TABS="$SL_UI_TABS"
 SL_UI_CONTROLS="$SL_UI_CONTROLS"
 SL_UI_FOOTER="$SL_UI_FOOTER"
+
+# WiFi regulatory country code (Network page): "00" world, or ISO 3166-1
+# alpha-2 (e.g. AU). Applied with wpa_cli now and at boot (wifi-country.service).
+WIFI_COUNTRY="$WIFI_COUNTRY"
 
 # Auto-start at boot (Tweaks page, pCP AUTOSTARTFAV / AUTOSTARTLMS parity):
 # one top-level LMS favourite name OR one LMS CLI command, Enabled/Disabled.
@@ -781,6 +806,23 @@ pcp_get_lms_version() {
   # Empty when the local server is off.
   v=$(pcp_json_val "$(pcp_lms_query version '"?"' 127.0.0.1)" _version)
   [ -n "$v" ] && echo "$v"
+}
+
+pcp_lms_servers_found() {
+  # LMS servers on the LAN (Phase D server picker): runs the lmsdiscovery
+  # helper (UDP 3483 "eNAME?" broadcast) and emits one validated
+  # "name<TAB>ip" line per answering server. rc 1 when the helper is
+  # missing or nothing answered.
+  [ -x "$LMSDISCOVER" ] || return 1
+  out=$("$LMSDISCOVER" 2>/dev/null)
+  [ -n "$out" ] || return 1
+  printf '%s\n' "$out" | awk -F'\t' '
+    NF == 2 && length($1) <= 40 && $1 ~ /^[A-Za-z0-9 ._-]+$/ {
+      n = split($2, o, "."); ok = (n == 4)
+      for (i = 1; i <= 4 && ok; i++) if (o[i] !~ /^[0-9]+$/ || o[i] + 0 > 255) ok = 0
+      if (ok) print
+    }'
+  return 0
 }
 
 pcp_lms_players_list() {
@@ -1818,6 +1860,63 @@ pcp_wifi_scan() {
     END { for (s in best) printf "%s\t%d\t%s\n", s, best[s], secof[s] }' \
     | sort -t "$(printf '\t')" -k2,2nr
   }
+
+# ------------------------------------------------- WiFi country code (item 15)
+# wpa_cli "set country XX" is the regulatory hint this board understands (iw
+# is not installed and the Debian regulatory.db fails the kernel signature
+# check, but wpa_supplicant forwards the country to cfg80211 - proven live).
+
+pcp_wifi_iface() {
+  # first wireless interface (the RT5370 dongle renames itself wlX...)
+  if [ -n "$WIFI_IFACE" ]; then
+    echo "$WIFI_IFACE"
+    return 0
+  fi
+  for d in "${WIFI_SYS:-/sys/class/net}"/*; do
+    [ -e "$d/phy80211" ] || continue
+    echo "${d##*/}"
+    return 0
+  done
+  echo ""
+}
+
+pcp_wifi_country_apply() {
+  # pcp_wifi_country_apply [code]: apply the country to the running
+  # wpa_supplicant. rc 1 when there is no interface / wpa_cli / wpa_supplicant.
+  cc=$(pcp_country_clean "${1:-${WIFI_COUNTRY:-00}}")
+  iface=$(pcp_wifi_iface)
+  [ -n "$iface" ] || return 1
+  command -v wpa_cli >/dev/null 2>&1 || return 1
+  out=$(wpa_cli -i "$iface" set country "$cc" 2>/dev/null)
+  [ "$out" = "OK" ]
+}
+
+pcp_wifi_country_boot() {
+  # Boot-time apply (wifi-country.service): nothing to do for world (00).
+  # Otherwise wait until NetworkManager has started wpa_supplicant on the
+  # dongle (wpa_cli status answers with wpa_state=), then set the country.
+  # Retries WIFI_COUNTRY_TRIES x WIFI_COUNTRY_DELAY seconds.
+  cc=$(pcp_country_clean "${WIFI_COUNTRY:-00}")
+  [ "$cc" = "00" ] && return 0
+  command -v wpa_cli >/dev/null 2>&1 || return 1
+  tries="${WIFI_COUNTRY_TRIES:-30}"
+  delay="${WIFI_COUNTRY_DELAY:-2}"
+  i=0
+  while [ "$i" -lt "$tries" ]; do
+    iface=$(pcp_wifi_iface)
+    if [ -n "$iface" ]; then
+      st=$(wpa_cli -i "$iface" status 2>/dev/null)
+      case "$st" in
+        *wpa_state=*)
+          pcp_wifi_country_apply "$cc" && return 0
+          return 1 ;;
+      esac
+    fi
+    i=$((i + 1))
+    sleep "$delay"
+  done
+  return 1
+}
 
 # The gate runs at source time: every CGI that sources this file is covered.
 pcp_auth_gate

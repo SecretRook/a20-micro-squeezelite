@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up A20 config to the music card (2 min after boot, then weekly)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=7d
+Unit=a20-backup.service
+
+[Install]
+WantedBy=timers.target

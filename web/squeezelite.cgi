@@ -21,6 +21,23 @@ if [ -n "$FRM_action" ]; then
       systemctl restart squeezelite 2>/dev/null
       pcp_redirect "/cgi-bin/squeezelite.cgi"
       ;;
+    lms_scan)
+      # Phase D server picker: re-render with the discovery results.
+      pcp_redirect "/cgi-bin/squeezelite.cgi?scan=1"
+      ;;
+    lms_use)
+      # Use a discovered server: set SB_SERVER_IP only (leaves every other
+      # field alone) and restart the player.
+      pcp_load_config
+      SRV=$(pcp_clean_value "$FRM_lmsip")
+      ok=$(printf '%s' "$SRV" | awk -F. 'NF == 4 { ok = 1; for (i = 1; i <= 4; i++) { if ($i !~ /^[0-9]+$/ || $i + 0 > 255) ok = 0 } print ok; exit } END { if (NF != 4) print 0 }')
+      [ "$ok" = "1" ] || pcp_redirect "/cgi-bin/squeezelite.cgi?err=ip"
+      SERVER_IP="$SRV"
+      pcp_write_config
+      systemctl daemon-reload 2>/dev/null
+      systemctl restart squeezelite 2>/dev/null
+      pcp_redirect "/cgi-bin/squeezelite.cgi?serverused=1&scan=1"
+      ;;
     extra_reset)
       pcp_load_config
       EXTRA_ARGS=""
@@ -53,6 +70,27 @@ status=$(pcp_get_status)
 lms_st=$(pcp_get_lms_status)
 options=$(pcp_device_options)
 devcount=$(pcp_list_devices | wc -l)
+# LMS Servers Found (Phase D server picker): discovery runs ONLY when the
+# user pressed "Scan for LMS servers" (?scan=1) - a ~3 s UDP broadcast
+# otherwise would slow every page load.
+scan_msg=""
+servers_html=""
+if [ "$FRM_scan" = "1" ]; then
+  found=$(pcp_lms_servers_found)
+  if [ -n "$found" ]; then
+    while IFS="$(printf '\t')" read -r sname sip; do
+      [ -n "$sname" ] || continue
+      es=$(pcp_html_escape "$sname")
+      servers_html="$servers_html<tr class=\"even\"><td class=\"column150\"><p>$es</p></td><td class=\"column210\"><p>$sip</p></td><td><form method=\"post\" action=\"/cgi-bin/squeezelite.cgi\" style=\"display:inline;\"><input type=\"hidden\" name=\"action\" value=\"lms_use\"><input type=\"hidden\" name=\"lmsip\" value=\"$sip\"><button type=\"submit\" name=\"go\" value=\"1\">Use</button></form> <span style=\"font-size:11px;\">player reconnects to this server</span></td></tr>"
+    done <<EOF
+$found
+EOF
+  else
+    scan_msg="<p style=\"color:#cc0000;\">No LMS servers answered the discovery broadcast - they may be off, or the network blocks UDP broadcasts.</p>"
+  fi
+fi
+[ "$FRM_serverused" = "1" ] && scan_msg="<p style=\"color:#008800;\">Player updated: it now connects to $SERVER_IP (restart issued).</p>"
+[ "$FRM_err" = "ip" ] && scan_msg="<p style=\"color:#cc0000;\">Invalid server IP - nothing was changed.</p>"
 updated=""
 if [ "$FRM_updated" = "1" ] || [ "${did_update:-}" = "1" ]; then
   updated="<p style=\"color:#008800;\">Update attempted - see the log below.</p>"
@@ -120,6 +158,27 @@ pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="save">Save</button> <button type="submit" name="action" value="restart">Restart player</button> <button type="submit" name="action" value="extra_reset">Restore default</button>'
 pcp_table_end
 echo '</form>'
+
+# LMS Servers Found (Phase D server picker): scan button +, after a scan,
+# one row per discovered server with a Use button (standalone table so the
+# per-row Use forms are never nested inside the scan form).
+echo '<form method="post" action="/cgi-bin/squeezelite.cgi">'
+pcp_table_top "LMS Servers Found"
+echo "$scan_msg"
+pcp_row_start even
+echo '   <p>Scan</p>'
+pcp_row_mid
+echo '   <p><button type="submit" name="action" value="lms_scan">Scan for LMS servers</button></p>'
+pcp_row_end
+echo '   <p>broadcasts on the LAN (UDP 3483), takes about 3 seconds - "Use" makes the player reconnect to that server</p>'
+pcp_row_close
+pcp_table_end
+echo '</form>'
+if [ "$FRM_scan" = "1" ] && [ -n "$servers_html" ]; then
+  echo '<table class="bggrey"><tr><td><div class="row"><fieldset><legend>Servers Answering</legend><table class="bggrey percent100">'
+  echo "$servers_html"
+  echo '</table></fieldset></div></td></tr></table>'
+fi
 
 test_msg=""
 case "$FRM_test" in

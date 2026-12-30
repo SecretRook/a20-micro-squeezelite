@@ -1,0 +1,60 @@
+#!/usr/bin/perl
+# lmsdiscovery - find Lyrion/Logitech Media Servers on the LAN.
+# Slim Discovery Protocol: broadcast "eNAME?" to UDP 3483; every running
+# server answers "ENAME" + chr(length(name)) + name from its own address
+# (verified live against LMS 10.1.1.30 "Channel8" and this image's own
+# server "a20-olinuxino", 2026-12-30 - the length byte is BINARY, e.g.
+# \x08 for "Channel8"; it renders as "." in an ASCII dump, do NOT regex it
+# as a literal dot).
+# Prints one "name<TAB>ip" line per answering server. Exit 0 always; the
+# caller decides what an empty result means.
+# Env overrides: LMS_DISCOVER_SECS (default 2.5), LMS_DISCOVER_PORT (3483).
+use strict;
+use warnings;
+use IO::Socket::INET;
+# GOTCHA (live board 2026-12-30): the dual sockaddr_in() croaks when called
+# with 2 args in LIST context (e.g. as a send() argument), and
+# unpack_sockaddr_in() returns the address as 4 RAW BYTES - always use the
+# explicit pack_/unpack_ forms + inet_ntoa().
+use Socket qw(INADDR_BROADCAST pack_sockaddr_in unpack_sockaddr_in inet_ntoa);
+
+my $PORT  = $ENV{LMS_DISCOVER_PORT} || 3483;
+my $QUERY = 'eNAME?';
+my $SECS  = $ENV{LMS_DISCOVER_SECS} || 2.5;
+
+my $sock = IO::Socket::INET->new(
+    Proto     => 'udp',
+    LocalAddr => '0.0.0.0',
+    LocalPort => 0,
+    Broadcast => 1,
+) or exit 0;
+
+# INADDR_BROADCAST (255.255.255.255) reaches every LAN segment the board is
+# on; servers reply to the source port we bound above.
+$sock->send($QUERY, 0, pack_sockaddr_in($PORT, INADDR_BROADCAST)) or exit 0;
+
+my %found;
+my $end = time() + $SECS;
+while (time() < $end) {
+    my $left = $end - time();
+    last if $left <= 0;
+    my $rin = '';
+    vec($rin, fileno($sock), 1) = 1;
+    my $n = select(my $rout = $rin, undef, undef, $left);
+    next if $n <= 0;
+    my $peer = recv($sock, my $data, 512, 0);
+    next unless defined $peer;
+    next unless $data =~ /^ENAME(.)(.+)$/s;
+    my $want = ord($1);                 # binary length byte
+    my $name = $2;
+    $name = substr($name, 0, $want) if $want > 0;
+    $name =~ s/[\r\n\t].*$//s;      # defensive: cut at any control char
+    $name =~ s/[^ -~]//g;           # printable ASCII only
+    next unless length $name;
+    my (undef, $ipb) = unpack_sockaddr_in($peer);
+    my $ip = inet_ntoa($ipb);
+    next unless $ip;
+    $found{$ip} = $name;
+}
+print "$found{$_}\t$_\n" for sort keys %found;
+exit 0;

@@ -1,8 +1,16 @@
 import io
 import tarfile
 import pathlib
+import time
 
 import pytsk3
+
+# mtime for every file we stage into the rootfs (image 11 fix): 0 (epoch,
+# "Jan 1 1970") broke Lyrion's Template::Provider - it treats a source with
+# mtime 0 as nonexistent, so EVERY LMS web page rendered 0 bytes ("file
+# error - ...: not found"). Use the build time; also makes the image sane
+# for any other mtime-based freshness check.
+BUILD_MTIME = int(time.time())
 
 WORK = pathlib.Path(r'C:\Users\Phil\AppData\Local\Temp\opencode\a20-squeezelite')
 IMG = WORK / 'A20-OLinuXino-bookworm-minimal-20261125-115700.img'
@@ -55,6 +63,11 @@ LMS_WEB_PORT="9000"
 SL_UI_TABS="1"
 SL_UI_CONTROLS="1"
 SL_UI_FOOTER="1"
+
+# WiFi regulatory country code (Network page, Phase D item 15): "00" = world
+# (default) or an ISO 3166-1 alpha-2 code (e.g. AU). Applied with wpa_cli now
+# and at boot (wifi-country.service).
+WIFI_COUNTRY="00"
 
 # Auto-start at boot (Tweaks page, pCP AUTOSTARTFAV/AUTOSTARTLMS parity):
 # one top-level LMS favorite name OR one LMS CLI command, Enabled/Disabled.
@@ -114,14 +127,56 @@ index_html = '''<!DOCTYPE html>
 </html>
 '''
 
-# NOTE (image 10, 2026-12-30): carries Phase C item 11 - Jivelite on HDMI.
-# The Xorg stack + Jivelite 8 are staged from the live board (session
-# 2026-12-30d/e); jivelite.service starts it through a minimal X11 session.
-# The image 9 notes stay below as history ("Release notes for image 9").
-version_text = '''A20 MICRO Squeezelite image 10 (2026-12-30)
+# NOTE (image 11, 2026-12-30): carries Phase D items 15/16/22 + the LMS
+# server picker + the LMS template mtime fix + the playlists folder fix +
+# the power-loss resilience package. The image 10 notes stay below as
+# history ("Release notes for image 10").
+version_text = '''A20 MICRO Squeezelite image 11 (2026-12-30)
 Base: Olimex A20-OLinuXino Debian Bookworm minimal 20261125
 UI: pCP-style CGI pages (pcp_lib.sh) on busybox httpd
-NEW in image 10 (Phase C item 11 - Jivelite on HDMI, 2026-12-30):
+NEW in image 11 (Phase D + LMS fixes + power-loss package, 2026-12-30):
+the Lyrion web UI works out of the box. Earlier images staged every file
+with mtime 0 (epoch) and Lyrion's Template::Provider treats mtime-0
+templates as nonexistent, so every LMS web page returned 200 with 0 bytes
+("file error - ...: not found" in server.log) until the files were
+touched by hand. The build now stamps real mtimes, so the first-boot
+setup wizard at http://<board>:9000 renders immediately.
+LMS server picker: the Squeezelite Settings page has a "LMS Servers
+Found" fieldset - "Scan for LMS servers" broadcasts the Slim discovery
+query (UDP 3483, /usr/local/bin/lmsdiscovery) and lists every answering
+server with name and IP; a "Use" button per server re-points the player
+at that server (only the server IP changes) and restarts squeezelite.
+WiFi extras (piCorePlayer parity, Network Settings): WiFi radio on/off
+buttons, a WiFi country-code selector (00 = world plus the 10 most common
+ISO codes; saved to the config and applied to the running wpa_supplicant,
+with a boot-time oneshot wifi-country.service re-applying it), DHCP or
+static IP for the WiFi adapter (same 3-minute rollback safety as wired),
+and a Recovery snapshot row that restores the previous WiFi profile after
+a bad apply. SSH Access on the Security page: Turn SSH off/on buttons
+(disable --now ssh.service / enable --now ssh.service; the web UI keeps
+working either way).
+Diagnostics audio view gained an alsacap section (the pCP 11.1 armhf
+ALSA capability lister at /usr/local/bin/alsacap) dumping the card's
+hardware params ("busy" is normal while squeezelite holds the device).
+LMS playlists folder fix: the first-boot wizard defaulted the playlist
+directory to the read-only music card, so the wizard warned it could not
+write there; playlists now live in /var/lib/squeezeboxserver/playlists
+(writable by the LMS user, survives music-card swaps).
+Power-loss resilience (piCorePlayer-style read-only-lite): a20-backup.sh
+saves the config, LMS prefs and playlists to the MUSIC card
+(/media/music/a20-backup, keeps the newest 4, exits silently when no
+card) on a systemd timer at boot + weekly; the journal is RAM-only
+(Storage=volatile - the biggest idle SD writer is gone; app logs stay on
+card); the root filesystem is fsck'd at every boot. Lost board = reflash
+this image + restore the newest backup tarball + reboot. The web UI
+password file is deliberately NOT in the backup (the music card is
+guest-readable over SMB; removing /etc/a20-ui-auth is the password
+reset).
+Power button: a short press of the board's power key does a clean
+systemd shutdown (logind HandlePowerKey=poweroff) - services stop and
+the rootfs is remounted read-only before the board halts (~4 s hold =
+PMIC hardware off). Safe to unplug once the board is halted.
+Release notes for image 10 (Phase C item 11 - Jivelite on HDMI, 2026-12-30):
 the Squeezebox Touch style on-screen UI now runs on the HDMI output. The
 Xorg stack (xserver-xorg-core, xinit, libinput driver, libsdl1.2debian,
 libdrm/libgl/libxcb deps) and Jivelite 8 (/opt/jivelite) are baked in;
@@ -562,7 +617,7 @@ def add_dir(path: str, mode: int = 0o755):
     info.mode = mode
     info.uid = 0
     info.gid = 0
-    info.mtime = 0
+    info.mtime = BUILD_MTIME
     tf.addfile(info)
 
 
@@ -573,7 +628,7 @@ def add_from_bytes(path: str, data: bytes, mode: int):
     info.mode = mode
     info.uid = 0
     info.gid = 0
-    info.mtime = 0
+    info.mtime = BUILD_MTIME
     info.size = len(data)
     tf.addfile(info, io.BytesIO(data))
 
@@ -589,7 +644,7 @@ def add_symlink(path: str, target: str):
     info.mode = 0o777
     info.uid = 0
     info.gid = 0
-    info.mtime = 0
+    info.mtime = BUILD_MTIME
     info.linkname = target
     tf.addfile(info, io.BytesIO(b''))
 
@@ -604,7 +659,7 @@ def add_tar_member(name: str, mtype, mode: int, data: bytes = None, linkname: st
     info.mode = mode
     info.uid = 0
     info.gid = 0
-    info.mtime = 0
+    info.mtime = BUILD_MTIME
     if mtype == tarfile.DIRTYPE:
         if name in _emitted_dirs:
             return  # already emitted; never duplicate a directory entry
@@ -906,6 +961,17 @@ with tarfile.open(OUT, mode='w:gz', compresslevel=6) as tf:
     # commands for SSH users (play/volume/rescan/rb/sd/bu/...), running on the
     # same pcp_lib.sh the web UI uses.
     add_from_file('/usr/local/bin/pcp', EXTRA / 'pcp', 0o755)
+    # alsacap (Phase D item 22, pCP parity): pCP 11.1 armhf binary (links only
+    # libasound+libc; verified on this board 2026-12-30 - "busy" is expected
+    # while squeezelite holds the card). Diagnostics > Audio dumps it.
+    add_from_file('/usr/local/bin/alsacap', EXTRA / 'alsacap', 0o755)
+    # lmsdiscovery (Phase D server picker): Slim Discovery Protocol broadcast
+    # ("eNAME?" -> UDP 3483), perl; prints "name<TAB>ip" per LMS on the LAN.
+    add_from_file('/usr/local/bin/lmsdiscovery', EXTRA / 'lmsdiscovery', 0o755)
+    # WiFi country boot apply (Phase D item 15): wrapper + oneshot unit,
+    # enabled like a20-autostart (a no-op while WIFI_COUNTRY stays 00).
+    add_from_file('/usr/local/bin/wifi-country.sh', WEB / 'wifi-country.sh', 0o755)
+    add_from_file('/etc/systemd/system/wifi-country.service', WEB / 'wifi-country.service', 0o644)
 
     # --- web UI
     add_from_bytes('/var/www/squeezelite/index.html', index_html.encode(), 0o644)
@@ -1017,7 +1083,8 @@ SLIMOPTIONS="--user squeezeboxserver"
 id squeezeboxserver >/dev/null 2>&1 || useradd --system --no-create-home \\
     --home-dir /var/lib/squeezeboxserver --shell /usr/sbin/nologin squeezeboxserver
 mkdir -p /var/lib/squeezeboxserver/prefs /var/lib/squeezeboxserver/cache \\
-         /var/lib/squeezeboxserver/Plugins /var/log/squeezeboxserver
+         /var/lib/squeezeboxserver/Plugins /var/lib/squeezeboxserver/playlists \\
+         /var/log/squeezeboxserver
 chown -R squeezeboxserver:squeezeboxserver /var/lib/squeezeboxserver \\
          /var/log/squeezeboxserver
 '''
@@ -1109,6 +1176,25 @@ exit 0
     # 'auto' fstype probing for exFAT needs the mount.exfat helper name
     add_symlink('/usr/sbin/mount.exfat', '/usr/sbin/mount.exfat-fuse')
 
+    # Power-loss resilience (image 11): config auto-backup to the music card
+    # (timer: 2 min after boot + weekly; script also runs by hand; restore =
+    # untar the newest archive over /, see the script header) + RAM-only
+    # journal (pCP-style, kills the biggest idle card writer). The root
+    # power button gives the clean-shutdown ritual; this covers surprise cuts.
+    add_from_bytes('/usr/local/bin/a20-backup.sh',
+                   (WEB / 'a20-backup.sh').read_bytes(), 0o755)
+    add_from_bytes('/etc/systemd/system/a20-backup.service',
+                   (WEB / 'a20-backup.service').read_bytes(), 0o644)
+    add_from_bytes('/etc/systemd/system/a20-backup.timer',
+                   (WEB / 'a20-backup.timer').read_bytes(), 0o644)
+    # timers.target.wants exists in the base image (apt-daily etc.) - only
+    # the symlink is new, never re-emit the directory.
+    add_symlink('/etc/systemd/system/timers.target.wants/a20-backup.timer',
+                '/etc/systemd/system/a20-backup.timer')
+    add_dir('/etc/systemd/journald.conf.d')
+    add_from_bytes('/etc/systemd/journald.conf.d/a20-volatile.conf',
+                   (WEB / 'a20-journald-volatile.conf').read_bytes(), 0o644)
+
     # Samba runtime dirs (the deb's postinst creates these; a file-wise
     # install must do it - smbd/nmbd fail without them)
     for d in ('/etc/samba', '/var/lib/samba', '/var/cache/samba',
@@ -1156,6 +1242,8 @@ exit 0
                 '/etc/systemd/system/ipshow.service')
     add_symlink('/etc/systemd/system/multi-user.target.wants/a20-autostart.service',
                 '/etc/systemd/system/a20-autostart.service')
+    add_symlink('/etc/systemd/system/multi-user.target.wants/wifi-country.service',
+                '/etc/systemd/system/wifi-country.service')
     add_symlink('/etc/systemd/system/getty.target.wants/getty@tty1.service',
                 '/usr/lib/systemd/system/getty@.service')
 

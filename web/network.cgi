@@ -8,11 +8,17 @@
 #           opened again at the new address before the timer fires).
 #   wifi  : SSID/PSK -> nmcli wifi profile (key-mgmt wpa-psk, verified on
 #           the board), iface found via /sys/class/net/*/phy80211 (the
-#           dongle renames itself to wlX..., never assume wlan0). DHCP only.
+#           dongle renames itself to wlX..., never assume wlan0). Phase D
+#           item 15 added: radio on/off (nmcli radio wifi), country code
+#           (WIFI_COUNTRY in the config, applied with wpa_cli) and static IP
+#           on the WiFi profile with its own snapshot + 3-minute rollback
+#           (separate files so a wired apply never overwrites the WiFi one).
 . "$(dirname "$0")/pcp_lib.sh"
 
 PENDING="${PENDING:-/run/netapply.pending}"
 NMBACKUP="${NMBACKUP:-/run/netapply.nmbak}"
+PENDING_WIFI="${PENDING_WIFI:-/run/netapply-wifi.pending}"
+NMBACKUP_WIFI="${NMBACKUP_WIFI:-/run/netapply-wifi.nmbak}"
 RESOLV_FILE="${RESOLV_FILE:-/etc/resolv.conf}"
 WIFI_SYS="${WIFI_SYS:-/sys/class/net}"
 
@@ -57,9 +63,72 @@ pcp_net_active_profile() {
   IFS="$oldifs"
 }
 
+pcp_net_wifi_profile() {
+  # active WiFi profile name, else the first 802-11-wireless profile ("" none)
+  p=$(pcp_net_active_profile "$WIFI")
+  if [ -z "$p" ] && [ -n "$WIFI" ]; then
+    p=$(nmcli -t -f NAME,TYPE connection show 2>/dev/null \
+        | awk -F: '$2 == "802-11-wireless" { print $1; exit }')
+  fi
+  echo "$p"
+}
+
 pcp_net_prop() {
   # single property of a connection profile, "prop:value" -> "value"
   nmcli -t -f "$1" connection show "$2" 2>/dev/null | head -n 1 | sed 's/^[^:]*://'
+}
+
+pcp_net_mask_from_prefix() {
+  # prefix length (e.g. 24) -> dotted netmask (255.255.255.0); "" if invalid
+  p="$1"
+  case "$p" in ''|*[!0-9]*) return 0 ;; esac
+  [ "$p" -ge 0 ] && [ "$p" -le 32 ] || return 0
+  if [ "$p" -eq 0 ]; then
+    echo "0.0.0.0"
+    return 0
+  fi
+  m=$(( (0xFFFFFFFF << (32 - p)) & 0xFFFFFFFF ))
+  echo "$(( (m >> 24) & 255 )).$(( (m >> 16) & 255 )).$(( (m >> 8) & 255 )).$(( m & 255 ))"
+}
+
+pcp_net_parse_ip() {
+  # validate the shared apply form fields (wired "apply" + wifi "wifi_net_apply").
+  # Sets NETMODE, ADDRESS, PREFIX, GATEWAY, DNSARGS; returns 1 on bad fields.
+  NETMODE=$(pcp_clean_value "$FRM_netmode")
+  ADDRESS=""; PREFIX=""; GATEWAY=""; DNSARGS=""
+  if [ "$NETMODE" = "static" ]; then
+    ADDRESS=$(pcp_clean_value "$FRM_address")
+    NETMASK=$(pcp_clean_value "$FRM_netmask")
+    GATEWAY=$(pcp_clean_value "$FRM_gateway")
+    DNS=$(pcp_clean_value "$FRM_dns")
+    PREFIX=$(printf '%s' "$NETMASK" | awk -F. '{ b=0; for (i=1;i<=4;i++){ n=$i+0; while (n){ b+=n%2; n=int(n/2) } } print b }')
+    case "$PREFIX" in
+      ''|*[!0-9]*) return 1 ;;
+    esac
+    if [ -z "$ADDRESS" ] || [ "$PREFIX" -lt 8 ] || [ "$PREFIX" -gt 32 ]; then
+      return 1
+    fi
+    DNSARGS=$(printf '%s' "$DNS" | tr ',' ' ')
+  fi
+  return 0
+}
+
+pcp_net_apply_ip() {
+  # pcp_net_apply_ip <profile> <backup file> <pending file> <netmode>
+  # snapshots the ORIGINAL config, modifies the profile, then schedules the
+  # re-up + 3-minute rollback on that profile's own snapshot/pending files.
+  ip_ap_prof="$1"; ip_ap_bak="$2"; ip_ap_pend="$3"; ip_ap_mode="$4"
+  pcp_net_snapshot "$ip_ap_prof" "$ip_ap_bak"
+  if [ "$ip_ap_mode" = "static" ]; then
+    nmcli connection modify "$ip_ap_prof" ipv4.method manual \
+        ipv4.addresses "$ADDRESS/$PREFIX" ipv4.gateway "$GATEWAY" \
+        ipv4.dns "$DNSARGS" >/dev/null 2>&1
+  else
+    nmcli connection modify "$ip_ap_prof" ipv4.method auto \
+        ipv4.addresses "" ipv4.gateway "" ipv4.dns "" >/dev/null 2>&1
+  fi
+  PROFILE="$ip_ap_prof"; NMBACKUP="$ip_ap_bak"; PENDING="$ip_ap_pend"
+  pcp_net_apply
 }
 
 pcp_net_snapshot() {
@@ -106,10 +175,9 @@ pcp_net_apply() {
 
 pcp_net_cancel_rollback() {
   # called on every successful page view: if an apply is pending and we can
-  # see the page, the board is reachable -> confirm the new config
-  if [ -f "$PENDING" ]; then
-    rm -f "$PENDING"
-  fi
+  # see the page, the board is reachable -> confirm the new config (wired and
+  # WiFi applies each have their own pending file)
+  rm -f "$PENDING" "$PENDING_WIFI"
 }
 
 pcp_parse_form
@@ -124,37 +192,48 @@ if [ -n "$FRM_action" ]; then
       if [ -z "$PROFILE" ]; then
         pcp_redirect "/cgi-bin/network.cgi?err=noprofile"
       fi
-      NETMODE=$(pcp_clean_value "$FRM_netmode")
-      ADDRESS=""; PREFIX=""; GATEWAY=""; DNSARGS=""
-      if [ "$NETMODE" = "static" ]; then
-        ADDRESS=$(pcp_clean_value "$FRM_address")
-        NETMASK=$(pcp_clean_value "$FRM_netmask")
-        GATEWAY=$(pcp_clean_value "$FRM_gateway")
-        DNS=$(pcp_clean_value "$FRM_dns")
-        PREFIX=$(printf '%s' "$NETMASK" | awk -F. '{ b=0; for (i=1;i<=4;i++){ n=$i+0; while (n){ b+=n%2; n=int(n/2) } } print b }')
-        case "$PREFIX" in
-          ''|*[!0-9]*) pcp_redirect "/cgi-bin/network.cgi?err=fields" ;;
-        esac
-        if [ -z "$ADDRESS" ] || [ "$PREFIX" -lt 8 ] || [ "$PREFIX" -gt 32 ]; then
-          pcp_redirect "/cgi-bin/network.cgi?err=fields"
-        fi
-        DNSARGS=$(printf '%s' "$DNS" | tr ',' ' ')
-      fi
       # snapshot the CURRENT (pre-change) config BEFORE the modify - the
       # rollback safety net must restore the OLD config, not the new one
       # (taking the snapshot after the modify made rollback a no-op: live
-      # 2026-12-28 static-IP test).
-      pcp_net_snapshot "$PROFILE" "$NMBACKUP"
-      if [ "$NETMODE" = "static" ]; then
-        nmcli connection modify "$PROFILE" ipv4.method manual \
-            ipv4.addresses "$ADDRESS/$PREFIX" ipv4.gateway "$GATEWAY" \
-            ipv4.dns "$DNSARGS" >/dev/null 2>&1
-      else
-        nmcli connection modify "$PROFILE" ipv4.method auto \
-            ipv4.addresses "" ipv4.gateway "" ipv4.dns "" >/dev/null 2>&1
-      fi
-      pcp_net_apply
+      # 2026-12-28 static-IP test). See pcp_net_apply_ip.
+      pcp_net_parse_ip || pcp_redirect "/cgi-bin/network.cgi?err=fields"
+      pcp_net_apply_ip "$PROFILE" "$NMBACKUP" "$PENDING" "$NETMODE"
       pcp_redirect "/cgi-bin/network.cgi?applied=1"
+      ;;
+    wifi_net_apply)
+      # item 15: static/DHCP on the WiFi profile (own snapshot + rollback)
+      WPROF=$(pcp_net_wifi_profile)
+      if [ -z "$WPROF" ]; then
+        pcp_redirect "/cgi-bin/network.cgi?err=nowifi"
+      fi
+      pcp_net_parse_ip || pcp_redirect "/cgi-bin/network.cgi?err=fields"
+      pcp_net_apply_ip "$WPROF" "$NMBACKUP_WIFI" "$PENDING_WIFI" "$NETMODE"
+      pcp_redirect "/cgi-bin/network.cgi?wifiipapplied=1"
+      ;;
+    wifi_radio_off)
+      nmcli radio wifi off >/dev/null 2>&1
+      pcp_redirect "/cgi-bin/network.cgi?wifiradio=off"
+      ;;
+    wifi_radio_on)
+      nmcli radio wifi on >/dev/null 2>&1
+      pcp_redirect "/cgi-bin/network.cgi?wifiradio=on"
+      ;;
+    wifi_country_save)
+      # WiFi regulatory country: "00" (world) or ISO 3166-1 alpha-2
+      RAW=$(printf '%s' "$FRM_wifi_country" | tr 'a-z' 'A-Z' | tr -d ' \r\n')
+      case "$RAW" in
+        00|[A-Z][A-Z]) ;;
+        *) pcp_redirect "/cgi-bin/network.cgi?err=country" ;;
+      esac
+      pcp_load_config
+      WIFI_COUNTRY="$RAW"
+      pcp_write_config
+      if pcp_wifi_country_apply "$WIFI_COUNTRY" >/dev/null 2>&1; then
+        WOK=1
+      else
+        WOK=0
+      fi
+      pcp_redirect "/cgi-bin/network.cgi?wificountry=$WIFI_COUNTRY&wifiok=$WOK"
       ;;
     wifi_scan)
       SCAN=1
@@ -194,6 +273,12 @@ if [ -n "$FRM_action" ]; then
       rm -f "$PENDING"
       pcp_redirect "/cgi-bin/network.cgi?restored=1"
       ;;
+    wifi_restore)
+      WPROF=$(pcp_net_wifi_profile)
+      [ -n "$WPROF" ] && pcp_net_restore "$WPROF" "$NMBACKUP_WIFI"
+      rm -f "$PENDING_WIFI"
+      pcp_redirect "/cgi-bin/network.cgi?restored=1"
+      ;;
     host_save)
       # System hostname (pCP Tweaks > Host name): hostnamectl set-hostname.
       # Independent of the player name (that one uses the board MAC).
@@ -218,12 +303,41 @@ wssid=""
 [ -n "$WP" ] && wssid=$(pcp_net_prop 802-11-wireless.ssid "$WP")
 pcp_net_cancel_rollback
 
+# Phase D item 15 state: radio + country + WiFi profile IP configuration.
+wradio=$(nmcli radio wifi 2>/dev/null)
+case "$wradio" in
+  enabled|disabled) : ;;
+  *) wradio=unknown ;;
+esac
+WPROF=$(pcp_net_wifi_profile)
+wmode=""; waddr=""; wgw=""; wdns=""
+if [ -n "$WPROF" ]; then
+  wmode=$(pcp_net_prop ipv4.method "$WPROF")
+  waddr=$(pcp_net_prop ipv4.addresses "$WPROF")
+  wgw=$(pcp_net_prop ipv4.gateway "$WPROF")
+  wdns=$(pcp_net_prop ipv4.dns "$WPROF")
+fi
+waddr=${waddr%%/*}
+wipmask=$(ip -4 addr show "$WIFI" 2>/dev/null | awk '/inet / { print $2; exit }')
+
 msg=""
 [ "$FRM_applied" = "1" ] && msg="<p style=\"color:#cc6600;\">Applying... The board re-ups its connection. Wait ~10 seconds, then go to <b>http://<i>new-address</i>/</b>. If the new settings do not work the board automatically reverts to the previous config after 3 minutes.</p>"
 [ "$FRM_restored" = "1" ] && msg="<p style=\"color:#008800;\">Previous config restored and the connection re-upped.</p>"
 [ "$FRM_wifiapplied" = "1" ] && msg="<p style=\"color:#cc6600;\">Connecting to the WiFi network... association can take up to ~15 seconds; check the status below.</p>"
 [ "$FRM_wifioff" = "1" ] && msg="<p style=\"color:#008800;\">WiFi disconnected.</p>"
 [ "$FRM_host" = "1" ] && msg="<p style=\"color:#008800;\">Hostname set to $(pcp_html_escape "$(pcp_get_hostname)").</p>"
+case "$FRM_wifiradio" in
+  on)  msg="<p style=\"color:#008800;\">WiFi radio turned on.</p>" ;;
+  off) msg="<p style=\"color:#008800;\">WiFi radio turned off - the dongle disconnects and stops scanning. Turn it back on below.</p>" ;;
+esac
+if [ -n "$FRM_wificountry" ]; then
+  esc_cc=$(pcp_html_escape "$FRM_wificountry")
+  if [ "$FRM_wifiok" = "1" ]; then
+    msg="<p style=\"color:#008800;\">WiFi country set to $esc_cc and applied to the running wpa_supplicant.</p>"
+  else
+    msg="<p style=\"color:#cc6600;\">WiFi country saved as $esc_cc - it could not be applied right now (no adapter, or the driver refused); it will be set at the next boot.</p>"
+  fi
+fi
 case "$FRM_err" in
   noprofile) msg="<p style=\"color:#cc0000;\">No active NetworkManager profile for the wired interface - nothing to modify.</p>" ;;
   fields)    msg="<p style=\"color:#cc0000;\">Missing or invalid fields: static mode needs a valid IP address and netmask.</p>" ;;
@@ -231,6 +345,8 @@ case "$FRM_err" in
   psk)       msg="<p style=\"color:#cc0000;\">WiFi password must be 8-63 characters (WPA requirement).</p>" ;;
   wifiadd)   msg="<p style=\"color:#cc0000;\">nmcli refused to create the WiFi profile - check the SSID/password.</p>" ;;
   host)      msg="<p style=\"color:#cc0000;\">Invalid hostname: 1-63 characters, letters, digits and dashes only (no leading or trailing dash).</p>" ;;
+  nowifi)    msg="<p style=\"color:#cc0000;\">No WiFi profile - connect to a network first (WiFi Settings below).</p>" ;;
+  country)   msg="<p style=\"color:#cc0000;\">Invalid country code: use 00 (world) or a two-letter code like AU.</p>" ;;
 esac
 
 [ "$mode" = "manual" ] && modetxt="Static IP" || modetxt="DHCP"
@@ -305,6 +421,7 @@ pcp_table_end
 echo '</form>'
 
 echo '<br>'
+echo '<form method="post" action="/cgi-bin/network.cgi">'
 pcp_table_top "WiFi Adapter"
 pcp_row_start even
 echo '   <p>Adapter</p>'
@@ -326,9 +443,18 @@ else
   echo '   <p>not connected</p>'
 fi
 pcp_row_end
-echo '   <p>DHCP only</p>'
+echo "   <p>live IP $wipmask (DHCP unless static set below)</p>"
 pcp_row_close
+pcp_row_start even
+echo '   <p>Radio</p>'
+pcp_row_mid
+echo "   <p>$wradio</p>"
+pcp_row_end
+echo '   <p>nmcli radio wifi - off stops scanning and disconnects</p>'
+pcp_row_close
+pcp_buttons_row '<button type="submit" name="action" value="wifi_radio_on">WiFi on</button> <button type="submit" name="action" value="wifi_radio_off">WiFi off</button>'
 pcp_table_end
+echo '</form>'
 
 echo "$msg"
 
@@ -370,6 +496,87 @@ pcp_row_end
 echo '   <p>8-63 characters (WPA2)</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="wifi_apply">Connect</button> <button type="submit" name="action" value="wifi_scan">Scan for networks</button> <button type="submit" name="action" value="wifi_off">Disconnect</button>'
+pcp_table_end
+echo '</form>'
+
+# WiFi Country Code (Phase D item 15): regulatory domain, applied with
+# wpa_cli now and at boot (wifi-country.service).
+echo '<form method="post" action="/cgi-bin/network.cgi">'
+pcp_table_top "WiFi Country Code"
+pcp_row_start even
+echo '   <p>Country</p>'
+pcp_row_mid
+csel='   <select class="large13" name="wifi_country">'
+s=""
+[ "$WIFI_COUNTRY" = "00" ] && s=" selected"
+csel="$csel<option value=\"00\"$s>00 - World (default)</option>"
+for cc in AU NZ US GB DE FR IT ES NL JP; do
+  s=""
+  [ "$WIFI_COUNTRY" = "$cc" ] && s=" selected"
+  csel="$csel<option value=\"$cc\"$s>$cc</option>"
+done
+csel="$csel</select>"
+echo "$csel"
+pcp_row_end
+echo '   <p>regulatory domain for the dongle (wpa_cli set country) - applied now and at every boot (wifi-country.service)</p>'
+pcp_row_close
+pcp_buttons_row '<button type="submit" name="action" value="wifi_country_save">Save country</button>'
+pcp_table_end
+echo '</form>'
+
+# WiFi IP Settings (Phase D item 15): static/DHCP on the WiFi profile with
+# its own snapshot + 3-minute rollback (pcp_net_apply_ip, NMBACKUP_WIFI).
+echo '<form method="post" action="/cgi-bin/network.cgi">'
+pcp_table_top "WiFi IP Settings"
+if [ -z "$WPROF" ]; then
+  pcp_row_start even
+  echo '   <p>Profile</p>'
+  pcp_row_mid
+  echo '   <p>none - connect to a WiFi network first (WiFi Settings above)</p>'
+  pcp_row_end
+  echo '   <p>IP settings need a WiFi profile</p>'
+  pcp_row_close
+else
+  pcp_row_start even
+  echo '   <p>Mode</p>'
+  pcp_row_mid
+  wsel_dhcp=""; wsel_static=""
+  [ "$wmode" = "auto" ] && wsel_dhcp=" selected"
+  [ "$wmode" = "manual" ] && wsel_static=" selected"
+  echo "   <select class=\"large13\" name=\"netmode\"><option value=\"dhcp\"$wsel_dhcp>DHCP (automatic)</option><option value=\"static\"$wsel_static>Static IP</option></select>"
+  pcp_row_end
+  echo "   <p>profile $WPROF (nmcli ipv4.method)</p>"
+  pcp_row_close
+  pcp_row_start odd
+  echo '   <p>IP address</p>'
+  pcp_row_mid
+  echo "   <input class=\"large13\" type=\"text\" name=\"address\" value=\"$waddr\">"
+  pcp_row_end
+  echo '   <p>Static mode only (e.g. 10.1.1.50)</p>'
+  pcp_row_close
+  pcp_row_start even
+  echo '   <p>Netmask</p>'
+  pcp_row_mid
+  echo '   <input class="large13" type="text" name="netmask" value="255.255.255.0">'
+  pcp_row_end
+  echo '   <p>Static mode only</p>'
+  pcp_row_close
+  pcp_row_start odd
+  echo '   <p>Gateway</p>'
+  pcp_row_mid
+  echo "   <input class=\"large13\" type=\"text\" name=\"gateway\" value=\"$wgw\">"
+  pcp_row_end
+  echo '   <p>Static mode only (e.g. 10.1.1.1)</p>'
+  pcp_row_close
+  pcp_row_start even
+  echo '   <p>DNS servers</p>'
+  pcp_row_mid
+  echo "   <input class=\"large15\" type=\"text\" name=\"dns\" value=\"$wdns\" placeholder=\"comma separated\">"
+  pcp_row_end
+  echo '   <p>Static mode only (e.g. 10.1.1.1,1.1.1.1)</p>'
+  pcp_row_close
+fi
+pcp_buttons_row '<button type="submit" name="action" value="wifi_net_apply">Apply WiFi IP settings</button>'
 pcp_table_end
 echo '</form>'
 
@@ -432,7 +639,20 @@ fi
 pcp_row_end
 echo '   <p>Restores the profile saved before the last Apply</p>'
 pcp_row_close
-pcp_buttons_row '<button type="submit" name="action" value="restore">Restore previous config</button>'
+pcp_row_start odd
+echo '   <p>Previous WiFi config</p>'
+pcp_row_mid
+if [ -f "$NMBACKUP_WIFI" ]; then
+  wbakmode=$(sed -n 's/^ipv4.method=//p' "$NMBACKUP_WIFI" | head -n 1)
+  wbakaddr=$(sed -n 's/^ipv4.addresses=//p' "$NMBACKUP_WIFI" | head -n 1)
+  echo "   <p>snapshot: $wbakmode $wbakaddr</p>"
+else
+  echo '   <p>none yet</p>'
+fi
+pcp_row_end
+echo '   <p>Restores the WiFi profile saved before the last WiFi Apply</p>'
+pcp_row_close
+pcp_buttons_row '<button type="submit" name="action" value="restore">Restore previous config</button> <button type="submit" name="action" value="wifi_restore">Restore previous WiFi config</button>'
 pcp_table_end
 echo '</form>'
 

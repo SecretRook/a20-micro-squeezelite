@@ -37,6 +37,14 @@ run_view() {
       echo
       echo '===== amixer -c 0 scontrols ====='
       amixer -c 0 scontrols 2>&1
+      echo
+      # alsacap (Phase D item 22, pCP parity): dumps the ALSA hw params of
+      # every card ("busy" is expected on cards a player is holding).
+      if [ -x "$ALSACAP" ]; then
+        echo '===== alsacap (ALSA hardware capabilities) ====='
+        "$ALSACAP" 2>&1
+        echo
+      fi
       ;;
     dmesg)
       dmesg 2>/dev/null | grep -iE 'sun4i|codec|alsa|asoc|snd|audio' | tail -n 50
