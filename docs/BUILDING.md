@@ -31,6 +31,8 @@ script):
 | `lms_perl/` | perl XS runtime libs copied out of the same LMS `.deb` (207 files) | same `.deb` |
 | `lms_unit_patched.service` | `lyrionmusicserver.service` from the `.deb` with `User=` changed to the service user (the script LF-normalizes it, forces `User=squeezeboxserver` and injects the `wait-clock.sh` `ExecStartPre`) | same `.deb` |
 | `img5_files/` | Samba + SD/exFAT + CIFS files staged file-wise from Debian 12 **armhf** debs: `samba`, `samba-libs`, `samba-common-bin` (only what is needed), `libtalloc2`, `libtevent0`, `libtdb1`, `libldb2`, `libwbclient0`, `libavahi-client3`, `libavahi-common3`, `dosfstools`, `exfat-fuse`, `libfuse2`, `cifs-utils`, `libcap-ng0` | deb.debian.org (bookworm armhf) |
+| `xorg_files.tar` | Xorg stack tarred file-wise from a live board after `apt install xserver-xorg-core xserver-xorg-input-libinput xinit xauth libsdl1.2debian x11-xkb-utils xkb-data` (86 packages; docs, `/usr/share/doc` and the 102 MB `libLLVM-15.so.1` dropped; ~55 MB, 1048 files) | built on the board (`stage_xorg.sh` pattern) |
+| `jivelite/jl_stage/opt/jivelite` | Jivelite 8.0.0-r220 staging tree extracted from piCorePlayer 11.1.0 armhf tczs (`pcp-jivelite.tcz` + `pcp-jivelite_hdskins.tcz` + `pcp-lua.tcz`), 2093 files; the build renames the bundled fbcon-only `libSDL-1.2.so.0.11.4` to `*.fbcon` so Debian's X11-enabled libSDL is used instead | [piCorePlayer](https://www.picoreplayer.org) |
 | `pcp-assets/css/` | piCorePlayer 11.1.0 stylesheets | [pCP](https://www.picoreplayer.org) |
 
 Tools: Python 3.10+ with `pytsk3` (`pip install pytsk3`), `mke2fs.exe`
@@ -73,17 +75,23 @@ What it does:
      `ipshow.service`, `lyrionmusicserver.service` (installed but **not**
      enabled — player-only default), `lms-setup.service` (enabled; creates
      the LMS service user + dirs), `a20-autostart.service` (enabled oneshot;
-     runs `/usr/local/bin/a20-autostart.sh` after squeezelite/LMS at boot)
+     runs `/usr/local/bin/a20-autostart.sh` after squeezelite/LMS at boot),
+     `jivelite.service` (image 10; installed but **not** enabled — the HDMI
+     on-screen UI is opt-in from Tweaks)
    - helpers: `slstart.sh`, `slupdate.sh`, `ipissue.sh`, `wait-clock.sh`,
-     `lms-setup.sh`, `music-card-mount.sh`, `a20-autostart.sh`
+     `lms-setup.sh`, `music-card-mount.sh`, `a20-autostart.sh`,
+     `jivelite-start.sh` (waits for an HDMI display, then `xinit` + Xorg on
+     VT1; always exits 0 so systemd never marks a clean stop as failed)
    - udev rule `95-music-card.rules` (mount/unmount on card insert/remove),
      tmpfiles entry for `/run/samba`, `/etc/default/squeezelite`,
      `/etc/default/lyrionmusicserver`
    - version stamp `/etc/a20-image-version` (shown on the About page)
-4. Merges Lyrion Media Server (`lms_extract/data.tar` + `lms_perl`) and the
-   Samba/exFAT/CIFS files (`img5_files`), creates runtime directories and
-   enablement symlinks.
-5. Writes `rootfs.tar.gz` (~319 MB).
+4. Merges Lyrion Media Server (`lms_extract/data.tar` + `lms_perl`), the
+   Samba/exFAT/CIFS files (`img5_files`), the Xorg stack (`xorg_files.tar`,
+   `lib/`→`usr/lib/`, `sbin/`→`usr/sbin/` remapped) and the Jivelite stage
+   (`/opt/jivelite` with the bundled fbcon SDL renamed `*.fbcon`), creates
+   runtime directories and enablement symlinks.
+5. Writes `rootfs.tar.gz` (~356 MB).
 
 ## Step 2 — create the ext4 filesystem
 

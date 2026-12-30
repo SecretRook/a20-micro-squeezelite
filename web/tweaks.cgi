@@ -49,6 +49,39 @@ if [ -n "$FRM_action" ]; then
       pcp_write_config
       pcp_redirect "/cgi-bin/tweaks.cgi?display=1"
       ;;
+    jive_start)
+      # Start Jivelite (HDMI on-screen UI). No-op when the unit is absent.
+      if [ -e "$JIVELITE_UNIT" ]; then
+        systemctl start jivelite.service >/dev/null 2>&1
+      fi
+      pcp_redirect "/cgi-bin/tweaks.cgi?jive=1"
+      ;;
+    jive_stop)
+      if [ -e "$JIVELITE_UNIT" ]; then
+        systemctl stop jivelite.service >/dev/null 2>&1
+      fi
+      pcp_redirect "/cgi-bin/tweaks.cgi?jive=1"
+      ;;
+    jive_restart)
+      if [ -e "$JIVELITE_UNIT" ]; then
+        systemctl restart jivelite.service >/dev/null 2>&1
+      fi
+      pcp_redirect "/cgi-bin/tweaks.cgi?jive=1"
+      ;;
+    jive_boot_on)
+      # Jivelite starts at boot (service state unchanged).
+      if [ -e "$JIVELITE_UNIT" ]; then
+        systemctl enable jivelite.service >/dev/null 2>&1
+      fi
+      pcp_redirect "/cgi-bin/tweaks.cgi?jive=1"
+      ;;
+    jive_boot_off)
+      # Jivelite does NOT start at boot (service state unchanged).
+      if [ -e "$JIVELITE_UNIT" ]; then
+        systemctl disable jivelite.service >/dev/null 2>&1
+      fi
+      pcp_redirect "/cgi-bin/tweaks.cgi?jive=1"
+      ;;
     autostart_fav_save|autostart_fav_test|autostart_fav_clear)
       # Auto-start favourite (pCP AUTOSTARTFAV/A_S_FAV): Save/Test store the
       # selected name + Enabled/Disabled; Clear blanks it and disables it.
@@ -308,6 +341,56 @@ pcp_row_end
 echo '   <p>the bottom Theme tab and the copyright line always stay</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="ui_save">Save display options</button>'
+pcp_table_end
+echo '</form>'
+
+# Display (Jivelite on HDMI): the on-screen UI runs under a minimal Xorg
+# session (jivelite.service). State comes from systemctl + the DRM connector,
+# so nothing is stored in the config; "absent" means the unit is not installed
+# (pre-image-10 board) and every control degrades to a no-op.
+jive_msg=""
+case "$FRM_jive" in
+  1) jive_msg="<p style=\"color:#008800;\">Jivelite command sent.</p>" ;;
+esac
+jive_state=$(pcp_get_jivelite_state)
+jive_boot=$(pcp_get_jivelite_boot_state)
+hdmi_status=$(pcp_get_hdmi_status)
+hdmi_mode=$(pcp_get_hdmi_mode)
+[ "$jive_state" = "absent" ] && jive_state="not installed"
+
+echo '<form method="post" action="/cgi-bin/tweaks.cgi">'
+pcp_table_top "Display (Jivelite on HDMI)"
+echo "$jive_msg"
+pcp_row_start even
+echo "$(pcp_indicator_html "$jive_state")"
+pcp_row_mid
+echo "   <p>Jivelite on-screen UI - $(pcp_status_html "$jive_state")</p>"
+pcp_row_end
+echo '   <p>the Squeezebox Touch style interface on the HDMI output (Xorg + Jivelite 8)</p>'
+pcp_row_close
+pcp_row_start odd
+echo '   <p>HDMI output</p>'
+pcp_row_mid
+echo "   <p>$hdmi_status $( [ "$hdmi_mode" = "-" ] || echo "($hdmi_mode)" )</p>"
+pcp_row_end
+echo '   <p>the connector a TV/monitor is plugged into; the mode is what Xorg currently drives</p>'
+pcp_row_close
+pcp_row_start even
+echo '   <p>Start at boot</p>'
+pcp_row_mid
+echo "   <p>$jive_boot</p>"
+pcp_row_end
+echo '   <p>disabled = Jivelite only runs when started here (typical setup)</p>'
+pcp_row_close
+pcp_row_start odd
+echo '   <p>Resolution / skin</p>'
+pcp_row_mid
+echo '   <p>Jivelite asks for the resolution and skin after it starts - choose one on the screen (no setting here).</p>'
+pcp_row_end
+echo '   <p>a TV plugged into HDMI is used at its preferred mode automatically</p>'
+pcp_row_close
+pcp_buttons_row '<button type="submit" name="action" value="jive_start">Start Jivelite</button> <button type="submit" name="action" value="jive_stop">Stop Jivelite</button> <button type="submit" name="action" value="jive_restart">Restart Jivelite</button>'
+pcp_buttons_row '<button type="submit" name="action" value="jive_boot_on">ENABLE at boot</button> <button type="submit" name="action" value="jive_boot_off">DISABLE at boot</button>'
 pcp_table_end
 echo '</form>'
 

@@ -1,0 +1,15 @@
+[Unit]
+Description=Jivelite on-screen UI (HDMI)
+After=squeezelite.service network-online.target getty@tty1.service
+Wants=network-online.target
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/jivelite-start.sh
+Restart=always
+RestartSec=5
+User=root
+
+[Install]
+WantedBy=multi-user.target

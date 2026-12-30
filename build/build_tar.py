@@ -11,6 +11,10 @@ SQ = WORK / 'squeezelite' / 'extract' / 'squeezelite'
 PCP_ASSETS = WORK / 'pcp-assets'
 WEB = WORK / 'web'
 EXTRA = WORK / 'extra'
+# Image 10 (Phase C item 11): Xorg stack tarred from the live board
+# (session 2026-12-30d) and the Jivelite 8 staging tree.
+XORG_FILES = WORK / 'xorg_files.tar'
+JL_STAGE = WORK / 'jivelite' / 'jl_stage' / 'opt' / 'jivelite'
 
 ROOT_PASSWORD_HASH = '$6$2n94IUGV2EW2lUHd$gleeUMzLsnG0Nz9LY62.cY2pdsUjzScscKiFjhCSZ9ex.ohNl4ETxt0slSGVozodLBwEeGXRj7fNzVcXcGDh.0'  # 'a20micro'
 
@@ -110,12 +114,34 @@ index_html = '''<!DOCTYPE html>
 </html>
 '''
 
-# NOTE (image 9, 2026-12-29): carries the Phase B "UX completion" round
-# (wizard.cgi, LMS_WEB_PORT, SL_UI_* display options, hostname setter,
-# pcp bs/br, ?imgN CSS links) and Phase C auto-start (AUTOSTARTFAV/
-# AUTOSTARTLMS, a20-autostart.service). The image 8 notes stay below as
-# history ("Release notes for image 8").
-version_text = '''A20 MICRO Squeezelite image 9 (2026-12-29)
+# NOTE (image 10, 2026-12-30): carries Phase C item 11 - Jivelite on HDMI.
+# The Xorg stack + Jivelite 8 are staged from the live board (session
+# 2026-12-30d/e); jivelite.service starts it through a minimal X11 session.
+# The image 9 notes stay below as history ("Release notes for image 9").
+version_text = '''A20 MICRO Squeezelite image 10 (2026-12-30)
+Base: Olimex A20-OLinuXino Debian Bookworm minimal 20261125
+UI: pCP-style CGI pages (pcp_lib.sh) on busybox httpd
+NEW in image 10 (Phase C item 11 - Jivelite on HDMI, 2026-12-30):
+the Squeezebox Touch style on-screen UI now runs on the HDMI output. The
+Xorg stack (xserver-xorg-core, xinit, libinput driver, libsdl1.2debian,
+libdrm/libgl/libxcb deps) and Jivelite 8 (/opt/jivelite) are baked in;
+jivelite.service starts it through a minimal X11 session (xinit + Xorg
+on VT1, modesetting driver picks the TV's preferred mode automatically -
+1080p TVs show 1920x1080). Jivelite's bundled fbcon-only SDL is renamed
+*.fbcon so Debian's X11-enabled libSDL-1.2 wins; the rest (SDL_gfx/image/
+ttf, lua, fonts, applets) comes from /opt/jivelite. The wrapper
+(/usr/local/bin/jivelite-start.sh) waits while HDMI reports "disconnected"
+so a headless board does not crash-loop, then starts X on hotplug; it
+always exits 0 so a clean stop is not marked failed by systemd. New
+"Display (Jivelite on HDMI)" fieldset on Tweaks: Jivelite state, HDMI
+status + mode, Start at boot, and Start/Stop/Restart + ENABLE/DISABLE at
+boot buttons; resolution/skin are chosen on the screen after Jivelite
+starts (no setting here). The service is NOT enabled at boot by default
+(the board stays a player-only out of the box); enable it from Tweaks or
+"systemctl enable jivelite". Verified live on the board 2026-12-30:
+service lifecycle (start/stop/restart/enable/disable), getty@tty1
+hand-off, headless wait path, log rotation, and the Tweaks UI actions.
+Release notes for image 9 (Phase B UX completion + Phase C auto-start, 2026-12-29):
 Base: Olimex A20-OLinuXino Debian Bookworm minimal 20261125
 UI: pCP-style CGI pages (pcp_lib.sh) on busybox httpd
 NEW in image 9 (Phase B UX completion + Phase C auto-start, 2026-12-29):
@@ -729,6 +755,92 @@ def merge_local_tree(tf, rootdir, remap=None):
     return added
 
 
+def _xorg_remap(rel: str):
+    """Remap a staged Xorg-stack path into the usrmerged rootfs.
+    The base image has /lib -> usr/lib and /sbin -> usr/sbin as SYMLINKS, so
+    lib/... and sbin/... trees must land under usr/ (same reason as the img5
+    remap). Everything else keeps its path."""
+    if rel.startswith('lib/'):
+        return 'usr/' + rel
+    if rel.startswith('sbin/'):
+        return 'usr/' + rel
+    return rel
+
+
+def merge_xorg_tar(tf, tar_path):
+    """Merge the board-tarred Xorg stack (xorg_files.tar) into the rootfs tar.
+    Members are regular files and symlinks only (dirs excluded - mke2fs
+    creates parents via ensure_parent_dirs). lib/ and sbin/ trees are remapped
+    under usr/ (usrmerged base image)."""
+    added = 0
+    skipped = 0
+    with tarfile.open(tar_path, 'r') as src:
+        for m in src.getmembers():
+            name = m.name.lstrip('./').lstrip('/')
+            if not name:
+                continue
+            clean = _xorg_remap(name)
+            mode = m.mode & 0o777
+            ensure_parent_dirs(clean)
+            if m.type == tarfile.DIRTYPE:
+                skipped += 1
+                continue
+            if m.type == tarfile.SYMTYPE:
+                add_tar_member(clean, tarfile.SYMTYPE, mode, linkname=m.linkname)
+                added += 1
+            elif m.type == tarfile.REGTYPE:
+                fobj = src.extractfile(m)
+                data = fobj.read()
+                fobj.close()
+                add_tar_member(clean, tarfile.REGTYPE, mode, data)
+                added += 1
+    print(f'  Xorg tar: {added} files merged, {skipped} dirs skipped')
+    return added
+
+
+def merge_jivelite_stage(tf, rootdir):
+    """Merge the Jivelite 8 staging tree (jl_stage/opt/jivelite) into /opt/
+    jivelite. The bundled fbcon-only libSDL-1.2 is renamed *.fbcon so Debian's
+    X11-enabled libSDL-1.2 (from the Xorg tar) wins under LD_LIBRARY_PATH -
+    the same trick as on the live board (session 2026-12-30d)."""
+    import os
+    rootdir = str(rootdir)
+    added = 0
+    # Emit the top-level dirs first (opt, opt/jivelite) so mke2fs can create
+    # children beneath them; os.walk yields the root first but rel_dir '.' is
+    # skipped, so 'opt' would otherwise never be emitted.
+    ensure_parent_dirs('opt/jivelite/bin')
+    for dirpath, dirnames, filenames in os.walk(rootdir):
+        rel_dir = os.path.relpath(dirpath, rootdir).replace('\\', '/')
+        if rel_dir != '.':
+            target_dir = 'opt/jivelite/' + rel_dir
+            ensure_parent_dirs(target_dir)
+            add_tar_member(target_dir, tarfile.DIRTYPE, 0o755)
+        for fn in filenames:
+            full = os.path.join(dirpath, fn)
+            rel = os.path.relpath(full, rootdir).replace('\\', '/')
+            target = 'opt/jivelite/' + rel
+            # Rename the bundled fbcon SDL so it is never loaded as libSDL.
+            if rel == 'lib/libSDL-1.2.so.0.11.4':
+                add_tar_member('opt/jivelite/lib/libSDL-1.2.so.0.11.4.fbcon',
+                                tarfile.REGTYPE, 0o644, open(full, 'rb').read())
+                added += 1
+                continue
+            try:
+                data = open(full, 'rb').read()
+                ensure_parent_dirs(target)
+                add_tar_member(target, tarfile.REGTYPE, _unix_mode(target), data)
+                added += 1
+            except OSError as e:
+                print(f'  merge_jivelite_stage skip {rel}: {e}')
+    # fbcon SDL symlink (libSDL-1.2.so.0.fbcon -> the renamed file), matching
+    # the live board layout.
+    add_symlink('opt/jivelite/lib/libSDL-1.2.so.0.fbcon',
+                'libSDL-1.2.so.0.11.4.fbcon')
+    print(f'  Jivelite stage: {added} files merged')
+    return added
+
+
 img_info = pytsk3.Img_Info(str(IMG))
 fs = pytsk3.FS_Info(img_info, offset=10485760)
 
@@ -1018,6 +1130,22 @@ exit 0
     #             '/etc/systemd/system/lyrionmusicserver.service')
 
     print('--- image 5 done ---')
+
+    # ================= IMAGE 10: Jivelite on HDMI (Phase C item 11) =========
+    print('--- image 10: merging Xorg stack tar ---')
+    merge_xorg_tar(tf, XORG_FILES)
+
+    print('--- image 10: merging Jivelite stage tree ---')
+    merge_jivelite_stage(tf, JL_STAGE)
+
+    # jivelite-start.sh wrapper (0755) + jivelite.service unit (0644). The
+    # unit is NOT enabled at boot by default (no wants symlink): the board
+    # stays a player-only out of the box; enable it from Tweaks or
+    # "systemctl enable jivelite".
+    add_from_file('/usr/local/bin/jivelite-start.sh', WEB / 'jivelite-start.sh', 0o755)
+    add_from_file('/etc/systemd/system/jivelite.service', WEB / 'jivelite.service', 0o644)
+
+    print('--- image 10 done ---')
 
     # --- enablement symlinks
     add_symlink('/etc/systemd/system/multi-user.target.wants/squeezelite.service',

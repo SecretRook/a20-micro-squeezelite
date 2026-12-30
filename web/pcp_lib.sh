@@ -37,6 +37,9 @@ UPDATE_CACHE="${UPDATE_CACHE:-/var/lib/a20-update-check}"
 UPDATE_TTL="${UPDATE_TTL:-43200}"
 UPDATE_TIMEOUT="${UPDATE_TIMEOUT:-8}"
 RELEASES_URL="${RELEASES_URL:-https://github.com/SecretRook/a20-micro-squeezelite/releases}"
+# systemd unit paths (harness safety; Jivelite = image 10).
+JIVELITE_UNIT="${JIVELITE_UNIT:-/etc/systemd/system/jivelite.service}"
+LMS_UNIT="${LMS_UNIT:-/etc/systemd/system/lyrionmusicserver.service}"
 
 # ----------------------------------------------------------------- form input
 
@@ -691,7 +694,7 @@ pcp_get_server_is_pcp() {
 pcp_get_lms_service_state() {
   # Local Lyrion Music Server systemd unit (image 5). Returns the unit's
   # active state; "absent" when the unit is not installed (pre-image-5).
-  if [ ! -e /etc/systemd/system/lyrionmusicserver.service ]; then
+  if [ ! -e "$LMS_UNIT" ]; then
     echo "absent"
     return
   fi
@@ -702,13 +705,62 @@ pcp_get_lms_service_state() {
 
 pcp_get_lms_boot_state() {
   # Local LMS start-at-boot state; "absent" when the unit is not installed.
-  if [ ! -e /etc/systemd/system/lyrionmusicserver.service ]; then
+  if [ ! -e "$LMS_UNIT" ]; then
     echo "absent"
     return
   fi
   st=$(systemctl is-enabled lyrionmusicserver.service 2>/dev/null)
   [ -n "$st" ] || st=unknown
   echo "$st"
+}
+
+# Jivelite on HDMI (image 10). The unit is optional: "absent" when the
+# board predates it, so every caller degrades gracefully.
+pcp_get_jivelite_state() {
+  # jivelite.service active state; "absent" when the unit is not installed.
+  if [ ! -e "$JIVELITE_UNIT" ]; then
+    echo "absent"
+    return
+  fi
+  st=$(systemctl is-active jivelite.service 2>/dev/null)
+  [ -n "$st" ] || st=unknown
+  echo "$st"
+}
+
+pcp_get_jivelite_boot_state() {
+  # jivelite.service start-at-boot state; "absent" when not installed.
+  if [ ! -e "$JIVELITE_UNIT" ]; then
+    echo "absent"
+    return
+  fi
+  st=$(systemctl is-enabled jivelite.service 2>/dev/null)
+  [ -n "$st" ] || st=unknown
+  echo "$st"
+}
+
+pcp_get_hdmi_status() {
+  # DRM connector status for the HDMI output (connected/disconnected/
+  # unknown). The sysfs path is env-overridable (JIVELITE_HDMI_STATUS) so
+  # the preview harness can point it at a fake file.
+  f="${JIVELITE_HDMI_STATUS:-/sys/class/drm/card0-HDMI-A-1/status}"
+  if [ ! -r "$f" ]; then
+    echo "unknown"
+    return
+  fi
+  st=$(cat "$f" 2>/dev/null)
+  [ -n "$st" ] || st=unknown
+  echo "$st"
+}
+
+pcp_get_hdmi_mode() {
+  # Current HDMI mode as "WxH@R" (e.g. 1920x1080@60) via xrandr on :0, or
+  # "-" when X is not running. Env-overridable X display (JIVELITE_DISPLAY).
+  d="${JIVELITE_DISPLAY:-:0}"
+  m=$(xrandr --display "$d" 2>/dev/null \
+      | awk '/[0-9]+x[0-9]+ +[0-9.]+\*?\+?/ { print $1 "@" $2; exit }' \
+      | sed 's/@\([0-9]*\)\..*/@\1/')
+  [ -n "$m" ] || m="-"
+  echo "$m"
 }
 
 pcp_get_lms_connection() {

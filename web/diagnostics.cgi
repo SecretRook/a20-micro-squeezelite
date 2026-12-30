@@ -108,15 +108,15 @@ cat <<'DIAGNAV'
 DIAGNAV
 for v in summary slstatus sllog audio dmesg network web update system; do
   case "$v" in
-    slstatus) lbl="squeezelite status" ;;
-    sllog)    lbl="squeezelite log" ;;
-    audio)    lbl="audio devices" ;;
-    dmesg)    lbl="kernel audio messages" ;;
-    network)  lbl="network" ;;
-    web)      lbl="web server log" ;;
-    update)   lbl="update log" ;;
-    system)   lbl="system" ;;
-    summary)  lbl="summary" ;;
+    slstatus) lbl="Squeezelite Status" ;;
+    sllog)    lbl="Squeezelite Log" ;;
+    audio)    lbl="Audio Devices" ;;
+    dmesg)    lbl="Kernel Audio Messages" ;;
+    network)  lbl="Network" ;;
+    web)      lbl="Web Server Log" ;;
+    update)   lbl="Update Log" ;;
+    system)   lbl="System" ;;
+    summary)  lbl="Summary" ;;
   esac
   if [ "$v" = "$view" ]; then
     cls="nav9a"

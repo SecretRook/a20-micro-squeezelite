@@ -18,7 +18,51 @@ A20-OLinuXino-MICRO ──Ethernet / USB WiFi──> Lyrion Media Server (LMS)
         └─ optional local LMS on the board itself (port 9000)
 ```
 
-## What's new in image 9 (2026-12-29)
+## What's new in image 10 (2026-12-30)
+
+- **Jivelite on HDMI** (Tweaks > Display (Jivelite on HDMI)): the Squeezebox
+  Touch-style on-screen UI now ships in the image and runs on a TV/monitor
+  through a minimal X11 session (Xorg modesetting on sun4i-drm picks the
+  monitor's preferred mode automatically - 1080p TVs show 1920x1080; input
+  via USB keyboard/mouse). The board stays a **player-only headless box out
+  of the box**: the `jivelite.service` unit is baked but NOT enabled at
+  boot; start it from the Tweaks page (Start Jivelite / Stop / Restart /
+  ENABLE / DISABLE at boot). The page shows the Jivelite state, the HDMI
+  connector status and the current mode. With no display connected the
+  wrapper waits (service stays active, no crash-loop) and starts X the
+  moment a screen is plugged in. Resolution/skin are chosen on the screen
+  after Jivelite starts - there is no setting for it in the web UI.
+
+Image 9 (2026-12-29) added boot auto-start, the first-boot Setup Wizard,
+stylesheet cache-busting, the LMS web port setting, display options and the
+hostname setter:
+
+- **Boot auto-start** (Tweaks > Auto Start): at boot, play one top-level LMS
+  favourite or send an LMS CLI command (e.g. `randomplay tracks` or
+  `playlist play http://...`) once LMS reports the player connected — up to 5
+  tries, 1 s apart, logged to `/var/log/a20-autostart.log`. Enabling one
+  disables the other; Save/Test/Clear work from the Tweaks page. The saved
+  values are sanitized and never evaluated by a shell.
+- **First-boot Setup Wizard** (`wizard.cgi`): a freshly flashed card sends
+  every page to one guided form until setup is finished — player name
+  (prefilled `Olimex-pCP-<mac>`), **LMS server IP**, timezone, Light/Dark
+  theme and an optional web UI password. Finishing writes the config, applies
+  the timezone and restarts squeezelite. The `/etc/a20-setup-done` marker is
+  created by the wizard (never baked into the image).
+- **Stylesheet cache-busting**: CSS links carry `?imgN` (the image number),
+  so a new image is never styled with a stale cached stylesheet.
+- **LMS web port setting** (`LMS_WEB_PORT`, default 9000): the Lyrion tab
+  gained an "LMS web port" field; all LMS links, status checks and JSON-RPC
+  calls use it (the local bundled LMS always stays on 9000).
+- **Display options** (Tweaks): untick **Player tabs**, **Controls bar**
+  and/or **Footer** to hide those bars on every page (kiosk-style);
+  the bottom theme tab and copyright line stay.
+- **Hostname setter** (Network Settings): set the Linux hostname
+  (`hostnamectl`, RFC 1123 label) — separate from the LMS player name.
+- **`pcp bs` / `pcp br`**: write a config backup, then shut down / reboot
+  (the command aborts if the backup fails).
+
+Also shipped in image 10 (deployed to the source tree after image 9):
 
 - **Boot auto-start** (Tweaks > Auto Start): at boot, play one top-level LMS
   favourite or send an LMS CLI command (e.g. `randomplay tracks` or
@@ -84,7 +128,7 @@ All of it is still here.
 | **Main** | Controls bar above the banner on every page (Volume Up/Down, Previous/Next, Play, Stop), player info (name, LMS server + link, status, mode/track, volume, output), volume ±5, **Restart player / Reboot / Shutdown / Expand rootfs**, Config pages links, system info (CPU temp, uptime, memory, disk, IP/MAC), **Music Card Share (SMB)** on/off + share name, **Date & Time** (timezone, NTP servers, NTP on/off) |
 | **Squeezelite Settings** | Player name, LMS server IP, output-device dropdown, extra arguments with help and **Restore default**, **Speaker Test**, squeezelite self-update from SourceForge (armhf, integrity-checked) |
 | **Network Settings** | Wired DHCP or static IP with a **3-minute automatic rollback**, WiFi (SSID/PSK, **Scan for networks** picker), current-network info, **System Hostname** setter |
-| **Tweaks** | ALSA buffer/period, idle close (`-C`), buffers (`-b`), max sample rate, codecs, log level, **CPU pinning**, **Web UI Theme (Light/Dark)**, **Display Options** (hide player tabs / controls bar / footer), **Auto Start** (boot favourite / LMS CLI command), "Devices seen" list with descriptions, mixer controls (`squeezelite -L`) |
+| **Tweaks** | ALSA buffer/period, idle close (`-C`), buffers (`-b`), max sample rate, codecs, log level, **CPU pinning**, **Web UI Theme (Light/Dark)**, **Display Options** (hide player tabs / controls bar / footer), **Auto Start** (boot favourite / LMS CLI command), **Display (Jivelite on HDMI)** (state, HDMI status/mode, start/stop/restart, enable/disable at boot), "Devices seen" list with descriptions, mixer controls (`squeezelite -L`) |
 | **Diagnostics** | Live summary, squeezelite status/log, audio devices, kernel audio messages, network, web server log, update log, system |
 | **Lyrion** | Local LMS status + version, start at boot, LMS interface links, **LMS web port** setting, Start/Stop/Restart, enable/disable at boot, Rescan library |
 | **About** | Versions (image, kernel, squeezelite, busybox), LMS link, **Software Update** check (GitHub latest release, read-only; "Check now"), option docs links, credits, security note |
@@ -110,7 +154,7 @@ pcp help
 
 ## Quick start
 
-1. Download `a20-micro-squeezelite-image9.zip` from
+1. Download the latest image zip (`a20-micro-squeezelite-image10.zip`) from
    [Releases](https://github.com/SecretRook/a20-micro-squeezelite/releases) and
    extract the `.img`.
 2. Write it to an SD card with **balenaEtcher**, or **Rufus in DD image mode**.
