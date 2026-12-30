@@ -18,28 +18,7 @@ A20-OLinuXino-MICRO ──Ethernet / USB WiFi──> Lyrion Media Server (LMS)
         └─ optional local LMS on the board itself (port 9000)
 ```
 
-## What's new in image 8 (2026-12-29)
-
-- **Light/Dark theme** (piCorePlayer model, no JavaScript): a **Light/Dark
-  Theme** tab in the footer of every page toggles the theme; Tweaks has a
-  "Web UI Theme" fieldset with the same choice. The choice is saved and
-  survives reboots.
-- **`pcp` command-line tool** (SSH): mirrors piCorePlayer's
-  [pcp CLI](https://docs.picoreplayer.org/information/pcp_cli/) — see
-  [Command line](#command-line-ssh) below.
-- **piCorePlayer parity round** (page-by-page audit against pCP 11.1.0):
-  the **Random** button is back in the controls bar (7 buttons, one clean
-  row), status rows show pCP's ✔/✘ glyphs, Main gained **Update Squeezelite**,
-  **Diagnostics** and **Stop** rows, Squeezelite Settings shows the effective
-  **command string**, Diagnostics sections are pCP-style buttons, every nav
-  tab has a tooltip and the banner links to About.
-- **Deeper pCP discovery:** the player tabs now also list pCP boxes whose
-  squeezelite is not currently connected to the LMS (pCP's own `pcpd_cli`
-  discovery client, UDP 50435 — same source pCP's `playerstabs.cgi` uses).
-- **piCorePlayer-style favicon** and the pCP warranty/copyright footer on
-  every page.
-
-### In the source tree after image 8 (image 9, next image)
+## What's new in image 9 (2026-12-29)
 
 - **Boot auto-start** (Tweaks > Auto Start): at boot, play one top-level LMS
   favourite or send an LMS CLI command (e.g. `randomplay tracks` or
@@ -65,6 +44,12 @@ A20-OLinuXino-MICRO ──Ethernet / USB WiFi──> Lyrion Media Server (LMS)
   (`hostnamectl`, RFC 1123 label) — separate from the LMS player name.
 - **`pcp bs` / `pcp br`**: write a config backup, then shut down / reboot
   (the command aborts if the backup fails).
+
+Image 8 (2026-12-29) added the Light/Dark theme and footer theme tab, the
+`pcp` command-line tool, the piCorePlayer parity audit (Random button, 7
+controls, ✔/✘ glyphs, Update Squeezelite / Diagnostics / Stop rows, command
+string, section buttons, tooltips), deeper pCP discovery via `pcpd_cli`,
+the pCP-style favicon and warranty/copyright footer.
 
 Image 7 (2026-12-28) added Backup & Restore (browser-side restore with a
 strict archive whitelist), the optional Web UI Password, Speaker Test, CPU
@@ -110,7 +95,7 @@ pcp help
 
 ## Quick start
 
-1. Download `a20-micro-squeezelite-image8.zip` from
+1. Download `a20-micro-squeezelite-image9.zip` from
    [Releases](https://github.com/SecretRook/a20-micro-squeezelite/releases) and
    extract the `.img`.
 2. Write it to an SD card with **balenaEtcher**, or **Rufus in DD image mode**.
@@ -124,10 +109,10 @@ pcp help
    router's DHCP lease list.
 4. Open `http://<board-ip>/`. SSH: `root` / `a20micro`.
 
-First web visit (image 9, in the source tree): a **Setup Wizard** asks for
-the player name, LMS server IP, timezone, theme and an optional UI password,
-then opens the Main page. On image 8 and earlier, set the LMS IP on
-**Squeezelite Settings** instead (see below).
+First web visit: a **Setup Wizard** asks for the player name, LMS server IP,
+timezone, theme and an optional UI password, then opens the Main page. On
+image 8 and earlier, set the LMS IP on **Squeezelite Settings** instead (see
+below).
 
 First boot: the root filesystem occupies ~1.1 GB. Press **Expand rootfs** on
 the Main page to grow partition + filesystem to fill the whole card.
