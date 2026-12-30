@@ -127,14 +127,30 @@ index_html = '''<!DOCTYPE html>
 </html>
 '''
 
-# NOTE (image 11, 2026-12-30): carries Phase D items 15/16/22 + the LMS
-# server picker + the LMS template mtime fix + the playlists folder fix +
-# the power-loss resilience package. The image 10 notes stay below as
-# history ("Release notes for image 10").
-version_text = '''A20 MICRO Squeezelite image 11 (2026-12-30)
+# NOTE (image 12, 2026-12-31): carries the Drives page (item 17 - CIFS
+# network shares + SATA/USB local block devices, mounted at /mnt/<name>
+# and remounted at boot). The image 11 notes stay below as history
+# ("Release notes for image 11"); image 10 notes stay below those.
+version_text = '''A20 MICRO Squeezelite image 12 (2026-12-31)
 Base: Olimex A20-OLinuXino Debian Bookworm minimal 20261125
 UI: pCP-style CGI pages (pcp_lib.sh) on busybox httpd
-NEW in image 11 (Phase D + LMS fixes + power-loss package, 2026-12-30):
+NEW in image 12 (Drives page - generic disk mounts, 2026-12-31):
+a Drives tab (piCorePlayer parity) mounts network shares and local disks
+at /mnt/<name> and remounts them at boot. CIFS shares (//server/share,
+user/password or guest; mount.cifs + cifs.ko are already on the board)
+and local block devices (SATA or USB; a /dev/sdXN path is stored as its
+stable UUID via blkid) both work. Each drive gets a oneshot systemd unit
+(a20-drive-<name>.service) running a generated wrapper; the boot wrapper
+a20-drives.sh regenerates missing units after a config restore, starts
+everything after network-online and retries a flaky mount once. The
+Drives page lists each drive with its mount state and size/free space,
+offers Mount/Unmount/Remove, and warns that CIFS credentials are stored
+in plain text on the card (/etc/default/a20-drives.conf, root-only
+readable). The nav bar now has 8 tabs (.nav8 widths). After mounting, add
+the mount path in Lyrion as a media folder and rescan - the library does
+not pick it up automatically. NFS is out of scope (no mount.nfs on this
+board); NTFS on a local drive is untested.
+Release notes for image 11 (Phase D + LMS fixes + power-loss package, 2026-12-30):
 the Lyrion web UI works out of the box. Earlier images staged every file
 with mtime 0 (epoch) and Lyrion's Template::Provider treats mtime-0
 templates as nonexistent, so every LMS web page returned 200 with 0 bytes
@@ -972,6 +988,19 @@ with tarfile.open(OUT, mode='w:gz', compresslevel=6) as tf:
     # enabled like a20-autostart (a no-op while WIFI_COUNTRY stays 00).
     add_from_file('/usr/local/bin/wifi-country.sh', WEB / 'wifi-country.sh', 0o755)
     add_from_file('/etc/systemd/system/wifi-country.service', WEB / 'wifi-country.service', 0o644)
+    # Generic disk mounts (image 12, item 17): boot wrapper + oneshot unit.
+    # Per-drive wrappers/units/cred files are GENERATED on the device by
+    # drives.cgi / pcp_lib.sh; only the empty conf ships (0600, comment
+    # header - comment lines are skipped by every conf parser).
+    add_from_bytes('/usr/local/bin/a20-drives.sh',
+                   (WEB / 'a20-drives.sh').read_bytes(), 0o755)
+    add_from_bytes('/etc/systemd/system/a20-drives.service',
+                   (WEB / 'a20-drives.service').read_bytes(), 0o644)
+    add_from_bytes('/etc/default/a20-drives.conf', b'''# A20 MICRO drives (item 17). One line per drive:
+# type|name|target|user|pass|options
+# type: cifs (target //server/share) or dev (target /dev/sdXN or UUID=...)
+# Managed by the Drives page. Credentials here are plain text (mode 600).
+''', 0o600)
 
     # --- web UI
     add_from_bytes('/var/www/squeezelite/index.html', index_html.encode(), 0o644)
@@ -983,9 +1012,9 @@ with tarfile.open(OUT, mode='w:gz', compresslevel=6) as tf:
     add_from_file('/var/www/squeezelite/images/favicon.png', WEB / 'favicon.png', 0o644)
     add_from_file('/var/www/squeezelite/cgi-bin/pcp_lib.sh', WEB / 'pcp_lib.sh', 0o644)
     for page in ('main.cgi', 'squeezelite.cgi', 'tweaks.cgi', 'network.cgi',
-                 'diagnostics.cgi', 'lms.cgi', 'about.cgi', 'index.cgi',
-                 'backup.cgi', 'security.cgi', 'login.cgi', 'theme.cgi',
-                 'wizard.cgi'):
+                 'diagnostics.cgi', 'drives.cgi', 'lms.cgi', 'about.cgi',
+                 'index.cgi', 'backup.cgi', 'security.cgi', 'login.cgi',
+                 'theme.cgi', 'wizard.cgi'):
         add_from_file(f'/var/www/squeezelite/cgi-bin/{page}', WEB / page, 0o755)
 
     # ================= IMAGE 5: LMS + SD/SMB/WiFi =================
@@ -1244,6 +1273,8 @@ exit 0
                 '/etc/systemd/system/a20-autostart.service')
     add_symlink('/etc/systemd/system/multi-user.target.wants/wifi-country.service',
                 '/etc/systemd/system/wifi-country.service')
+    add_symlink('/etc/systemd/system/multi-user.target.wants/a20-drives.service',
+                '/etc/systemd/system/a20-drives.service')
     add_symlink('/etc/systemd/system/getty.target.wants/getty@tty1.service',
                 '/usr/lib/systemd/system/getty@.service')
 

@@ -46,6 +46,21 @@ ALSACAP="${ALSACAP:-/usr/local/bin/alsacap}"
 # lmsdiscovery: Slim Discovery Protocol helper (perl, UDP 3483 broadcast) -
 # prints "name<TAB>ip" per LMS server on the LAN (Phase D server picker).
 LMSDISCOVER="${LMSDISCOVER:-/usr/local/bin/lmsdiscovery}"
+# Generic disk mounts (image 12): /etc/default/a20-drives.conf holds one
+# pipe-separated line per drive, type|name|target|user|pass|options. Each
+# drive gets a oneshot unit a20-drive-<name>.service that runs a generated
+# wrapper (a20-drive-<name>.sh); the boot wrapper a20-drives.sh regenerates
+# missing units and starts them after network-online. CIFS credentials for
+# non-guest shares live in a 0600 side file (never inside a world-readable
+# wrapper/unit). Mount point base is /mnt/<name> - deliberately NOT /media
+# (that is the music-card territory).
+A20_DRIVES_CONF="${A20_DRIVES_CONF:-/etc/default/a20-drives.conf}"
+DRIVES_LOG="${DRIVES_LOG:-/var/log/a20-drives.log}"
+DRIVE_MOUNT_BASE="${DRIVE_MOUNT_BASE:-/mnt}"
+DRIVE_UNIT_DIR="${DRIVE_UNIT_DIR:-/etc/systemd/system}"
+DRIVE_BIN_DIR="${DRIVE_BIN_DIR:-/usr/local/bin}"
+DRIVE_CRED_DIR="${DRIVE_CRED_DIR:-/etc/default}"
+BLKID="${BLKID:-/usr/sbin/blkid}"
 
 # ----------------------------------------------------------------- form input
 
@@ -134,6 +149,14 @@ pcp_parse_form() {
   FRM_autostartlms=""
   FRM_a_s_lms=""
   FRM_wifi_country=""
+  FRM_dname=""
+  FRM_dtype=""
+  FRM_dserver=""
+  FRM_dshare=""
+  FRM_duser=""
+  FRM_dpass=""
+  FRM_dopts=""
+  FRM_ddrive=""
   if [ "$REQUEST_METHOD" = "POST" ] && [ -n "$CONTENT_LENGTH" ]; then
     body=$(head -c "$CONTENT_LENGTH" 2>/dev/null)
     pcp_parse_query "$body"
@@ -217,13 +240,16 @@ pcp_navigation() {
    <p>
 NAVSTART
   # Order mirrors pCP 11 nav (Main/Squeezelite/Wifi/Tweaks/Drives/Lyrion/About):
-  # Network takes the Wifi slot, Diagnostics takes the Drives slot. pCP keeps
-  # the Lyrion tab centred with the Lyrion logo image before the label.
-  for item in main squeezelite network tweaks diagnostics lms about; do
+  # Network takes the Wifi slot, the Drives tab is item 17's real Drives page
+  # (CIFS + SATA/USB), Diagnostics is our extra tab. pCP keeps the Lyrion tab
+  # centred with the Lyrion logo image before the label. 8 tabs use the
+  # .nav8/.nav8a widths (115px, already in piCorePlayer.css): 8 x 115 = 920px
+  # fits the 956px nav row; the older .nav7 (133px) would overflow.
+  for item in main squeezelite network tweaks diagnostics drives lms about; do
     if [ "$item" = "$active" ]; then
-      cls="nav6a"
+      cls="nav8a"
     else
-      cls="nav6"
+      cls="nav8"
     fi
     case "$item" in
       main)        echo "<a class=\"$cls\" href=\"/cgi-bin/main.cgi\" title=\"A20 MICRO - Main Page\">Main Page</a>" ;;
@@ -231,6 +257,7 @@ NAVSTART
       network)     echo "<a class=\"$cls\" href=\"/cgi-bin/network.cgi\" title=\"A20 MICRO - Network Settings\">Network Settings</a>" ;;
       tweaks)      echo "<a class=\"$cls\" href=\"/cgi-bin/tweaks.cgi\" title=\"A20 MICRO - Tweaks\">Tweaks</a>" ;;
       diagnostics) echo "<a class=\"$cls\" href=\"/cgi-bin/diagnostics.cgi\" title=\"A20 MICRO - Diagnostics\">Diagnostics</a>" ;;
+      drives)      echo "<a class=\"$cls\" href=\"/cgi-bin/drives.cgi\" title=\"A20 MICRO - Drives\">Drives</a>" ;;
       lms)         echo "<a style=\"text-align:center;\" class=\"$cls\" href=\"/cgi-bin/lms.cgi\" title=\"A20 MICRO - Lyrion\"><img style=\"width:20px;height:20px;vertical-align:middle;\" src=\"/images/lyrion.png\" alt=\"Lyrion\">Lyrion</a>" ;;
       about)       echo "<a class=\"$cls\" href=\"/cgi-bin/about.cgi\" title=\"A20 MICRO - About\">About</a>" ;;
     esac
@@ -1916,6 +1943,215 @@ pcp_wifi_country_boot() {
     sleep "$delay"
   done
   return 1
+}
+
+# ------------------------------------------------- generic disk mounts (item 17)
+# pCP Drives parity: CIFS network shares + local block devices (SATA/USB),
+# one pipe-separated line per drive in $A20_DRIVES_CONF:
+#   type|name|target|user|pass|options
+# type = cifs  -> target //server/share, mounted via "mount -t cifs -o ..."
+# type = dev   -> target /dev/sdXN or UUID=/PARTUUID= (blkid-resolved at
+#                 add-time when possible), mounted via plain "mount -o ..."
+# Per drive the UI writes: a oneshot unit $DRIVE_UNIT_DIR/a20-drive-<name>.service
+# (0644) that ExecStart's a generated wrapper $DRIVE_BIN_DIR/a20-drive-<name>.sh
+# (0755, runs the real mount command, holds NO secrets), plus - for non-guest
+# cifs - a credentials file $DRIVE_CRED_DIR/a20-drive-<name>.cred (0600) that
+# mount.cifs reads via credentials=. ExecStop umounts; RemainAfterExit keeps
+# "active" = mounted. Units are NOT enabled per-drive: the boot wrapper
+# a20-drives.sh (a20-drives.service) regenerates missing units from the conf
+# and starts them all after network-online. Mount point: $DRIVE_MOUNT_BASE/<name>.
+
+pcp_drive_valid_name() {
+  # name doubles as the systemd unit name and the /mnt dir name
+  printf '%s' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$'
+}
+
+pcp_drive_clean_opts() {
+  # mount options: letters/digits/commas/dots/dashes/underscores/equals only
+  printf '%s' "$1" | tr -d '\r\n' | sed 's/[^A-Za-z0-9,._=-]//g'
+}
+
+pcp_drive_clean_target() {
+  # cifs target //server/share or dev target /dev/sdXN / UUID=... / PARTUUID=...
+  # Strip quotes/newlines and shell metacharacters that could break the mount
+  # command line; keep slashes, dots, colons, dashes, underscores, equals.
+  printf '%s' "$1" | tr -d '\r\n"' | sed 's/[^A-Za-z0-9\/:._=-]//g'
+}
+
+pcp_drive_clean_field() {
+  # user/pass for the conf line: the format is pipe-separated, so strip
+  # newlines and pipes (a password may contain anything else)
+  printf '%s' "$1" | tr -d '\r\n|'
+}
+
+pcp_drive_unit() { echo "a20-drive-$1.service"; }
+
+pcp_drive_wrapper() { echo "$DRIVE_BIN_DIR/a20-drive-$1.sh"; }
+
+pcp_drive_credfile() { echo "$DRIVE_CRED_DIR/a20-drive-$1.cred"; }
+
+pcp_drive_mntpoint() { echo "${DRIVE_MOUNT_BASE}/$1"; }
+
+pcp_drive_find() {
+  # pcp_drive_find <name>: print the conf line for <name> (rc 1 when absent).
+  # awk -F'|' compares fields literally - no regex-escaping traps.
+  [ -r "$A20_DRIVES_CONF" ] || return 1
+  [ -n "$(awk -F'|' -v n="$1" '$1 ~ /^(cifs|dev)$/ && $2 == n' "$A20_DRIVES_CONF")" ] || return 1
+  awk -F'|' -v n="$1" '$1 ~ /^(cifs|dev)$/ && $2 == n' "$A20_DRIVES_CONF"
+}
+
+pcp_drives_list() {
+  # one "name|type|target|user|state|size|free" per drive, mawk-safe.
+  # PIPE-separated like the conf itself: a tab would be IFS WHITESPACE, so
+  # "read" would swallow empty fields (e.g. a guest drive's empty user) and
+  # shift every later field. state: mounted | not-mounted; size/free from
+  # df -h (empty when not mounted). rc 0 even with no conf file.
+  [ -r "$A20_DRIVES_CONF" ] || return 0
+  while IFS='|' read -r dtype dname dtarget duser dpass dopts; do
+    case "$dtype" in cifs|dev) ;; *) continue ;; esac
+    st=$(pcp_drive_mount_state "$dname")
+    sz=""; fr=""
+    if [ "$st" = "mounted" ]; then
+      dfline=$(df -h "$(pcp_drive_mntpoint "$dname")" 2>/dev/null | tail -n 1)
+      sz=$(printf '%s' "$dfline" | awk '{print $2}')
+      fr=$(printf '%s' "$dfline" | awk '{print $4}')
+    fi
+    printf '%s|%s|%s|%s|%s|%s|%s\n' \
+      "$dname" "$dtype" "$dtarget" "$duser" "$st" "$sz" "$fr"
+  done < "$A20_DRIVES_CONF"
+}
+
+pcp_drive_mount_state() {
+  # pcp_drive_mount_state <name>: mounted | not-mounted (mountpoint -q like
+  # a20-backup.sh; a missing unit is regenerated by the mount action itself)
+  if mountpoint -q "$(pcp_drive_mntpoint "$1")" 2>/dev/null; then
+    echo mounted
+  else
+    echo not-mounted
+  fi
+}
+
+pcp_drive_write_unit() {
+  # pcp_drive_write_unit <line>: (re)generate wrapper + unit for one conf
+  # line "type|name|target|user|pass|options". rc 1 on a malformed line.
+  IFS='|' read -r dtype dname dtarget duser dpass dopts <<EOF
+$1
+EOF
+  pcp_drive_valid_name "$dname" || return 1
+  case "$dtype" in cifs|dev) ;; *) return 1 ;; esac
+  mp=$(pcp_drive_mntpoint "$dname")
+  wrap=$(pcp_drive_wrapper "$dname")
+  unit="$DRIVE_UNIT_DIR/$(pcp_drive_unit "$dname")"
+  mkdir -p "$mp" "$DRIVE_UNIT_DIR" "$DRIVE_BIN_DIR" 2>/dev/null
+  # cifs: credentials go to a 0600 side file (mount.cifs credentials=),
+  # never inside the world-readable wrapper; guest shares need no secrets.
+  mopts="$dopts"
+  if [ "$dtype" = "cifs" ]; then
+    if [ -n "$duser" ]; then
+      cred=$(pcp_drive_credfile "$dname")
+      (umask 077
+       printf 'username=%s\npassword=%s\n' "$duser" "$dpass" > "$cred")
+      chmod 600 "$cred" 2>/dev/null
+      mopts="$mopts,credentials=$cred"
+    else
+      case "$mopts" in *guest*) ;; *) mopts="$mopts,guest" ;; esac
+    fi
+    mcmd="mount -t cifs -o '$mopts' '$dtarget' '$mp'"
+  else
+    mcmd="mount -o '$mopts' '$dtarget' '$mp'"
+  fi
+  cat > "$wrap" <<WRAP
+#!/bin/sh
+# Auto-generated by the A20 MICRO Drives page - do not edit.
+# Drive "$dname" ($dtype): $dtarget -> $mp
+mkdir -p '$mp' 2>/dev/null
+exec $mcmd
+WRAP
+  chmod 755 "$wrap" 2>/dev/null
+  cat > "$unit" <<UNIT
+[Unit]
+Description=A20 MICRO drive $dname ($dtype: $dtarget)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=$wrap
+ExecStop=-/usr/bin/umount $mp
+RemainAfterExit=yes
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  chmod 644 "$unit" 2>/dev/null
+  # make the fresh unit visible immediately (systemd only auto-reloads on
+  # start for units it can discover; explicit is safer across versions)
+  systemctl daemon-reload >/dev/null 2>&1
+}
+
+pcp_drive_add() {
+  # pcp_drive_add <type> <name> <target> <user> <pass> <opts>
+  # Validates, replaces any same-name conf line (awk -F'|' - literal field
+  # compare, no regex), writes the unit and tries mounting immediately.
+  dtype="$1"; dname="$2"; dtarget="$3"; duser="$4"; dpass="$5"; dopts="$6"
+  pcp_drive_valid_name "$dname" || return 1
+  case "$dtype" in cifs|dev) ;; *) return 1 ;; esac
+  dtarget=$(pcp_drive_clean_target "$dtarget")
+  [ -n "$dtarget" ] || return 1
+  case "$dtype" in
+    cifs) case "$dtarget" in //*) ;; *) return 1 ;; esac ;;
+    dev)  case "$dtarget" in
+            /dev/*|UUID=*|PARTUUID=*) ;;
+            *) return 1 ;;
+          esac ;;
+  esac
+  duser=$(pcp_drive_clean_field "$duser")
+  dpass=$(pcp_drive_clean_field "$dpass")
+  dopts=$(pcp_drive_clean_opts "$dopts")
+  line=$(printf '%s|%s|%s|%s|%s|%s' "$dtype" "$dname" "$dtarget" "$duser" "$dpass" "$dopts")
+  if [ -f "$A20_DRIVES_CONF" ]; then
+    tmp="$A20_DRIVES_CONF.new"
+    awk -F'|' -v n="$dname" '$2 != n' "$A20_DRIVES_CONF" > "$tmp" && mv "$tmp" "$A20_DRIVES_CONF"
+  fi
+  printf '%s\n' "$line" >> "$A20_DRIVES_CONF"
+  chmod 600 "$A20_DRIVES_CONF" 2>/dev/null
+  pcp_drive_write_unit "$line" || return 1
+  pcp_drive_mount "$dname"
+}
+
+pcp_drive_remove() {
+  # pcp_drive_remove <name>: unmount, delete conf line + unit + wrapper + cred.
+  name="$1"
+  pcp_drive_unmount "$name"
+  if [ -f "$A20_DRIVES_CONF" ]; then
+    tmp="$A20_DRIVES_CONF.new"
+    awk -F'|' -v n="$name" '$2 != n' "$A20_DRIVES_CONF" > "$tmp" && mv "$tmp" "$A20_DRIVES_CONF"
+  fi
+  rm -f "$DRIVE_UNIT_DIR/$(pcp_drive_unit "$name")" \
+        "$(pcp_drive_wrapper "$name")" "$(pcp_drive_credfile "$name")"
+}
+
+pcp_drive_mount() {
+  # pcp_drive_mount <name>: start the drive's unit (regenerating it first
+  # when missing - self-heal after a backup restore). rc 0 when active.
+  name="$1"
+  if [ ! -f "$DRIVE_UNIT_DIR/$(pcp_drive_unit "$name")" ]; then
+    line=$(pcp_drive_find "$name") || return 1
+    pcp_drive_write_unit "$line" || return 1
+  fi
+  systemctl start "$(pcp_drive_unit "$name")" >/dev/null 2>&1
+  st=$(systemctl is-active "$(pcp_drive_unit "$name")" 2>/dev/null)
+  [ "$st" = "active" ]
+}
+
+pcp_drive_unmount() {
+  # pcp_drive_unmount <name>: stop the unit (ExecStop umounts) plus a direct
+  # umount fallback for a missing unit. Always rc 0.
+  name="$1"
+  systemctl stop "$(pcp_drive_unit "$name")" >/dev/null 2>&1
+  umount "$(pcp_drive_mntpoint "$name")" >/dev/null 2>&1
+  return 0
 }
 
 # The gate runs at source time: every CGI that sources this file is covered.

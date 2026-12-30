@@ -15,7 +15,10 @@ this project:
 - `web/` – every web UI page + assets, plus the image-11 helpers:
   `wifi-country.sh` + `wifi-country.service` (boot-time WiFi country re-apply)
   and the power-loss package `a20-backup.sh` + `a20-backup.service` +
-  `a20-backup.timer` + `a20-journald-volatile.conf` (RAM journal drop-in)
+  `a20-backup.timer` + `a20-journald-volatile.conf` (RAM journal drop-in),
+  and the image-12 Drives page helpers `drives.cgi` + `a20-drives.sh` +
+  `a20-drives.service` (generic disk mounts: CIFS shares + SATA/USB devices
+  at /mnt/<name>, per-drive generated units, boot remount)
 - `extra/` – binaries that ship as-is: `pcp` (pCP-style CLI), `pcpd_cli`
   (piCorePlayer UDP-50435 discovery client, both armhf), `alsacap` (ALSA
   hardware-parameter dump tool, armhf — Diagnostics audio view) and
@@ -73,10 +76,10 @@ What it does:
      — no sound card at all. Forcing the MICRO config fixes audio.
 3. Adds the overlay:
    - web UI under `/var/www/squeezelite/` (all pages in `web/`, including
-     `lms.cgi`, `backup.cgi`, `security.cgi`, `login.cgi`, `wizard.cgi`),
-     stylesheets, header image, Lyrion logo. The Settings Wizard's marker
-     `/etc/a20-setup-done` is **not** staged: the wizard creates it on first
-     use, so every fresh card runs the wizard once.
+     `lms.cgi`, `backup.cgi`, `security.cgi`, `login.cgi`, `wizard.cgi`,
+     `drives.cgi`), stylesheets, header image, Lyrion logo. The Settings
+     Wizard's marker `/etc/a20-setup-done` is **not** staged: the wizard
+     creates it on first use, so every fresh card runs the wizard once.
    - systemd units: `squeezelite.service`, `squeezelite-web.service`,
      `ipshow.service`, `lyrionmusicserver.service` (installed but **not**
      enabled – player-only default), `lms-setup.service` (enabled; creates
@@ -86,15 +89,26 @@ What it does:
      on-screen UI is opt-in from Tweaks), `wifi-country.service` (image 11;
      oneshot, re-applies `WIFI_COUNTRY` to wpa_supplicant at boot, no-op for
      `00`), `a20-backup.service` + `a20-backup.timer` (image 11; config + LMS
-     prefs backup to the MUSIC card at boot + weekly, newest 4 kept)
+     prefs backup to the MUSIC card at boot + weekly, newest 4 kept),
+     `a20-drives.service` (image 12; enabled oneshot, runs
+     `/usr/local/bin/a20-drives.sh` after network-online: regenerates any
+     missing per-drive unit from `/etc/default/a20-drives.conf` and mounts
+     every configured drive at `/mnt/<name>`, one retry, never blocks boot;
+     the per-drive `a20-drive-<name>.service` units + their
+     `/usr/local/bin/a20-drive-<name>.sh` wrappers are GENERATED on the
+     device by the Drives page — only the empty 0600 conf ships)
    - helpers: `slstart.sh`, `slupdate.sh`, `ipissue.sh`, `wait-clock.sh`,
      `lms-setup.sh`, `music-card-mount.sh`, `a20-autostart.sh`,
      `jivelite-start.sh` (waits for an HDMI display, then `xinit` + Xorg on
      VT1; always exits 0 so systemd never marks a clean stop as failed),
-     `wifi-country.sh` (image 11), `a20-backup.sh` (image 11)
+     `wifi-country.sh` (image 11), `a20-backup.sh` (image 11),
+     `a20-drives.sh` (image 12)
    - udev rule `95-music-card.rules` (mount/unmount on card insert/remove),
      tmpfiles entry for `/run/samba`, `/etc/default/squeezelite`,
-     `/etc/default/lyrionmusicserver`, journald drop-in
+     `/etc/default/lyrionmusicserver`, journald drop-in, empty
+     `/etc/default/a20-drives.conf` (image 12, mode 0600, comment header —
+     the Drives page appends one
+     `type|name|target|user|pass|options` line per drive)
      `/etc/systemd/journald.conf.d/a20-volatile.conf` (image 11;
      `Storage=volatile` RAM journal)
    - version stamp `/etc/a20-image-version` (shown on the About page)
