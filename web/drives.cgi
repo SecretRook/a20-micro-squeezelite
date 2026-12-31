@@ -282,6 +282,17 @@ echo '   <p>a20-drives.service remounts every configured drive after the network
 pcp_row_end
 echo '   <p>Log: /var/log/a20-drives.log</p>'
 pcp_row_close
+# Cross-link: this page mounts storage the board CONSUMES. The board's own
+# MUSIC card is EXPORTED over SMB from the Main Page - opposite direction,
+# fixed hardware with its own lifecycle - so it does not belong in the
+# per-drive add/mount/remove table above.
+pcp_row_start odd
+echo '   <p>Music card</p>'
+pcp_row_mid
+echo '   <p>The MUSIC SD card is shared OUT over SMB from the Main Page ("Music Card Share (SMB)") - this page only mounts storage IN (network shares and local disks)</p>'
+pcp_row_end
+echo '   <p><a href="/cgi-bin/main.cgi">Go to Main Page &gt; Music Card Share (SMB)</a></p>'
+pcp_row_close
 pcp_table_end
 
 pcp_table_top "Back"

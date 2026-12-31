@@ -272,27 +272,59 @@ NAVEND
 }
 
 pcp_footer() {
-  # pCP-format black footer bar: NAME | product | linux (arch) | Squeezelite v
-  # | LMS state | timestamp.
+  # pCP-format footer bar: NAME | product | linux (arch) | Squeezelite v
+  # | LMS state | timestamp. Each |-separated segment is a <span class="fseg">
+  # with white-space:nowrap, so a segment can NEVER be cut in half across two
+  # visual lines (user report 2026-12-31: "LMS 10.1.1.30" was split with "LMS"
+  # on one line and the IP on the next). The trailing "|" lives INSIDE the span
+  # (glued by &nbsp;) so it travels with its segment; a real space between spans
+  # is the only break opportunity, so when the row is too narrow WHOLE segments
+  # wrap to the next line instead of breaking mid-segment.
   name="$1"
   lms="$3"
   lmsip="$4"
   seg=""
   if [ -n "$lms" ]; then
     if [ "$lms" = "reachable" ]; then
-      seg=" &nbsp;|&nbsp; LMS ${lmsip:-}: <b style=\"color:#00cc00;\">connected</b>"
+      seg="LMS ${lmsip:-}: <b style=\"color:#00cc00;\">connected</b>"
     else
-      seg=" &nbsp;|&nbsp; LMS ${lmsip:-}: <b style=\"color:#ff5050;\">unreachable</b>"
+      seg="LMS ${lmsip:-}: <b style=\"color:#ff5050;\">unreachable</b>"
     fi
   fi
   slv=$(pcp_get_squeezelite_version 2>/dev/null)
   [ -n "$slv" ] || slv="-"
   upd=$(pcp_update_notice 2>/dev/null)
   ts=$(date '+%Y-%m-%d %H:%M %Z' 2>/dev/null)
+  # Segment list, |-separated (the update notice glues onto the version seg).
+  segs="$name|A20 MICRO Squeezelite|linux $(uname -r) ($(uname -m))|Squeezelite v$slv$upd"
+  [ -n "$seg" ] && segs="$segs|$seg"
+  segs="$segs|$ts"
+  # Emit one <span class="fseg"> per segment, each carrying its own trailing
+  # "|" (except the last), separated by a real space = the break opportunity.
+  # Split with parameter expansion, NOT `read`: `IFS='|' read -r one` slurps
+  # the WHOLE line into $one (read only splits when given multiple vars),
+  # which collapsed the footer into a single span (bug found 2026-12-31).
+  foot=""
+  while [ -n "$segs" ]; do
+    one="${segs%%|*}"        # text before the first |
+    if [ "$segs" = "$one" ]; then
+      rest=""                # no more | : this is the last segment
+    else
+      rest="${segs#*|}"      # everything after the first |
+    fi
+    if [ -n "$foot" ]; then
+      foot="$foot <span class=\"fseg\">$one&nbsp;|</span>"
+    else
+      foot="<span class=\"fseg\">$one&nbsp;|</span>"
+    fi
+    segs="$rest"
+  done
+  # Drop the trailing "|" of the last segment (it has no successor).
+  foot="${foot%&nbsp;|</span>}</span>"
   cat <<FOOTER
 <table class="bgblack">
  <tr>
-  <td><p class="footer">$name &nbsp;|&nbsp; A20 MICRO Squeezelite &nbsp;|&nbsp; linux $(uname -r) ($(uname -m)) &nbsp;|&nbsp; Squeezelite v$slv$seg$upd &nbsp;|&nbsp; $ts</p></td>
+  <td><p class="footer">$foot</p></td>
  </tr>
 </table>
 FOOTER

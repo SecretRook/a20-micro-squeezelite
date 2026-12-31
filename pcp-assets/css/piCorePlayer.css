@@ -54,6 +54,14 @@ body {
 	text-align:center;
 }
 
+/* Each |-separated footer segment is one unbreakable unit, so "LMS
+   10.1.1.30: connected" can never be cut in half across two visual lines.
+   When the row is too narrow, WHOLE segments wrap to the next line
+   (the space between spans is the only break opportunity). */
+.footer .fseg {
+	white-space:nowrap;
+}
+
 /* Copyright text needs to be smaller, light and centered */
 .copyright {
 	color:#888888;

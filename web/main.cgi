@@ -290,6 +290,16 @@ if [ "$(pcp_get_server_is_pcp)" = "yes" ]; then
   pcp_row_close
 fi
 pcp_buttons_row '<button type="submit" name="action" value="samba_on">Share ON</button> <button type="submit" name="action" value="samba_off">Share OFF</button>'
+# Cross-link: the Drives page mounts storage the board CONSUMES (network
+# shares, local SATA/USB disks). This share is the opposite direction -
+# storage the board EXPORTS - so it lives here, not in the Drives table.
+pcp_row_start odd
+echo '   <p>More drives</p>'
+pcp_row_mid
+echo '   <p>Mount network shares or local disks (SATA/USB) on the board: Drives page</p>'
+pcp_row_end
+echo '   <p><a href="/cgi-bin/drives.cgi">Go to Drives</a></p>'
+pcp_row_close
 pcp_table_end
 echo '</form>'
 
