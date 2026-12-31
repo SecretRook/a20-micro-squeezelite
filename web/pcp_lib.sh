@@ -259,7 +259,11 @@ NAVSTART
       network)     echo "<a class=\"$cls\" href=\"/cgi-bin/network.cgi\" title=\"A20 MICRO - Network Settings\">Network Settings</a>" ;;
       tweaks)      echo "<a class=\"$cls\" href=\"/cgi-bin/tweaks.cgi\" title=\"A20 MICRO - Tweaks\">Tweaks</a>" ;;
       drives)      echo "<a class=\"$cls\" href=\"/cgi-bin/drives.cgi\" title=\"A20 MICRO - Drives\">Drives</a>" ;;
-      lms)         echo "<a style=\"text-align:center;\" class=\"$cls\" href=\"/cgi-bin/lms.cgi\" title=\"A20 MICRO - Lyrion\"><img style=\"width:20px;height:20px;vertical-align:middle;\" src=\"/images/lyrion.png\" alt=\"Lyrion\">Lyrion</a>" ;;
+      # The LMS tab: pCP calls its equivalent "LMS" (the piCorePlayer LMS
+      # extension page); ours is the local Lyrion server, so the label says
+      # both - user report 2027-01-01: "lms is missing from the top bar"
+      # because the tab only showed the Lyrion logo + name.
+      lms)         echo "<a style=\"text-align:center;\" class=\"$cls\" href=\"/cgi-bin/lms.cgi\" title=\"A20 MICRO - LMS / Lyrion Music Server\"><img style=\"width:20px;height:20px;vertical-align:middle;\" src=\"/images/lyrion.png\" alt=\"LMS\">LMS</a>" ;;
       about)       echo "<a class=\"$cls\" href=\"/cgi-bin/about.cgi\" title=\"A20 MICRO - About\">About</a>" ;;
     esac
   done
@@ -295,8 +299,15 @@ pcp_footer() {
   [ -n "$slv" ] || slv="-"
   upd=$(pcp_update_notice 2>/dev/null)
   ts=$(date '+%Y-%m-%d %H:%M %Z' 2>/dev/null)
-  # Segment list, |-separated (the update notice glues onto the version seg).
-  segs="$name|A20 MICRO Squeezelite|linux $(uname -r) ($(uname -m))|Squeezelite v$slv$upd"
+  # Image stamp segment (user report 2027-01-01: "i cannot see which version
+  # of the build im using when im on the main page" - the About page shows it
+  # but the footer did not). pcp_asset_version yields "imgN"; show "image N".
+  imgnum=$(pcp_asset_version 2>/dev/null | sed 's/^img//')
+  if [ -n "$imgnum" ] && [ "$imgnum" != "0" ]; then
+    segs="$name|A20 MICRO Squeezelite image $imgnum|linux $(uname -r) ($(uname -m))|Squeezelite v$slv$upd"
+  else
+    segs="$name|A20 MICRO Squeezelite|linux $(uname -r) ($(uname -m))|Squeezelite v$slv$upd"
+  fi
   [ -n "$seg" ] && segs="$segs|$seg"
   segs="$segs|$ts"
   # Emit one <span class="fseg"> per segment, each carrying its own trailing

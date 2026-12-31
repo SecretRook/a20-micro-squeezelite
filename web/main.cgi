@@ -286,7 +286,10 @@ if [ "$(pcp_get_server_is_pcp)" = "yes" ]; then
   pcp_row_mid
   echo "   <p>//$board_ip/$SMB_NAME &nbsp;-&nbsp; user: guest, no password, SMB3</p>"
   pcp_row_end
-  echo '   <p>Network Disk Mount page; then Lyrion &gt; Media folders: add the mount path (/mnt/...) + rescan</p>'
+  # pCP calls its equivalent page "Network Disk Mount"; on this board that
+  # lives on the Drives tab (user report 2027-01-01: the old text said
+  # "Network Disk Mount page" with no hint of where that is here).
+  echo '   <p>Mount it on the board first: <a href="/cgi-bin/drives.cgi">Drives tab</a> &gt; Add a drive (CIFS, target //server/share), then Lyrion &gt; Media folders: add the mount path (/mnt/...) + rescan</p>'
   pcp_row_close
 fi
 pcp_buttons_row '<button type="submit" name="action" value="samba_on">Share ON</button> <button type="submit" name="action" value="samba_off">Share OFF</button>'

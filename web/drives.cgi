@@ -253,7 +253,7 @@ echo '   <p>Options</p>'
 pcp_row_mid
 echo '   <input class="large13" type="text" name="dopts" value="ro" maxlength="128">'
 pcp_row_end
-echo '   <p>Mount options, comma separated (e.g. ro,vers=3.0)</p>'
+echo '   <p>Mount options, comma separated (e.g. ro,vers=3.0). Some NAS servers need vers=3.0 plus the share owner uid/gid (e.g. vers=3.0,uid=1001,gid=50,rw) - if a mount fails with permission errors, try those</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="add">Add drive</button>'
 pcp_table_end
@@ -295,9 +295,9 @@ echo '   <p><a href="/cgi-bin/main.cgi">Go to Main Page &gt; Music Card Share (S
 pcp_row_close
 pcp_table_end
 
-pcp_table_top "Back"
-pcp_buttons_row '<a href="/cgi-bin/main.cgi">Go to Main Page</a>'
-pcp_table_end
+# No "Back" fieldset: the nav bar at the top of every page already links to
+# Main Page and the other tabs (user report 2027-01-01: a "Go to Main Page"
+# button here was useless - the main page is just another tab).
 
 pcp_page_end "$PLAYER_NAME" "$status"
 exit 0
