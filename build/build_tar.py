@@ -127,14 +127,26 @@ index_html = '''<!DOCTYPE html>
 </html>
 '''
 
-# NOTE (image 12, 2026-12-31): carries the Drives page (item 17 - CIFS
-# network shares + SATA/USB local block devices, mounted at /mnt/<name>
-# and remounted at boot). The image 11 notes stay below as history
-# ("Release notes for image 11"); image 10 notes stay below those.
-version_text = '''A20 MICRO Squeezelite image 12 (2026-12-31)
+# NOTE (image 13, 2026-12-31): Phase E bug-fix pass on top of image 12
+# (Drives page). The image 12 notes stay below as history
+# ("Release notes for image 12"); image 11 and 10 notes stay below those.
+version_text = '''A20 MICRO Squeezelite image 13 (2026-12-31)
 Base: Olimex A20-OLinuXino Debian Bookworm minimal 20261125
 UI: pCP-style CGI pages (pcp_lib.sh) on busybox httpd
-NEW in image 12 (Drives page - generic disk mounts, 2026-12-31):
+NEW in image 13 (Phase E bug-fix pass, 2026-12-31):
+Nav bar back to 7 tabs (Main Page, Squeezelite Settings, Network Settings,
+Tweaks, Drives, Lyrion, About) using the .nav7 widths: "Squeezelite
+Settings" now renders on ONE line (the image-12 8-tab .nav8 widths made it
+wrap). Diagnostics is no longer a tab - like pCP 11.1.0 it is a button on
+the Main Page ("Go to Diagnostics page"). Samba boot fix:
+/var/lib/samba/private (secrets.tdb dir) is part of the image, so smbd
+starts cleanly on a fresh card even when no Share ON/Save action has run
+yet (image 12 failed with "smbd can not open secrets.tdb" after a config
+restore). Drives page fix: removing a drive rewrites
+/etc/default/a20-drives.conf via awk+mv, which dropped the file mode to
+644 - the conf holds plain-text share credentials; the remove action now
+restores mode 600 and cleans up the emptied /mnt/<name> directory.
+Release notes for image 12 (Drives page - generic disk mounts, 2026-12-31):
 a Drives tab (piCorePlayer parity) mounts network shares and local disks
 at /mnt/<name> and remounts them at boot. CIFS shares (//server/share,
 user/password or guest; mount.cifs + cifs.ko are already on the board)
@@ -146,10 +158,11 @@ everything after network-online and retries a flaky mount once. The
 Drives page lists each drive with its mount state and size/free space,
 offers Mount/Unmount/Remove, and warns that CIFS credentials are stored
 in plain text on the card (/etc/default/a20-drives.conf, root-only
-readable). The nav bar now has 8 tabs (.nav8 widths). After mounting, add
-the mount path in Lyrion as a media folder and rescan - the library does
-not pick it up automatically. NFS is out of scope (no mount.nfs on this
-board); NTFS on a local drive is untested.
+readable). The nav bar had 8 tabs (.nav8 widths) in image 12; image 13
+returns to 7 tabs. After mounting, add the mount path in Lyrion as a media
+folder and rescan - the library does not pick it up automatically. NFS is
+out of scope (no mount.nfs on this board); NTFS on a local drive is
+untested.
 Release notes for image 11 (Phase D + LMS fixes + power-loss package, 2026-12-30):
 the Lyrion web UI works out of the box. Earlier images staged every file
 with mtime 0 (epoch) and Lyrion's Template::Provider treats mtime-0
