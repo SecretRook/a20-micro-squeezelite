@@ -18,6 +18,42 @@ A20-OLinuXino-MICRO ──Ethernet / USB WiFi──> Lyrion Media Server (LMS)
         └─ optional local LMS on the board itself (port 9000)
 ```
 
+## What's new in image 12 (2026-12-31)
+
+Release zip: `a20-micro-squeezelite-image12.zip` (GitHub release
+[olimex-a20-image12](https://github.com/SecretRook/a20-micro-squeezelite/releases/tag/olimex-a20-image12)).
+
+- **Drives page — generic disk mounts** (piCorePlayer parity): a new
+  **Drives** tab mounts network shares and local disks at `/mnt/<name>` and
+  remounts them at boot.
+  - **CIFS shares** (`//server/share`) with a username/password or as a guest;
+    `mount.cifs` + `cifs.ko` are already in the image.
+  - **Local block devices** (SATA or USB): pick `/dev/sdXN` from the blkid
+    list (or type `UUID=...` / `PARTUUID=...` / `/dev/...`). A `/dev/sdXN`
+    path is stored as its stable `UUID=` via blkid so it survives
+    device-name changes.
+  - Each drive gets a generated oneshot unit `a20-drive-<name>.service`
+    running a wrapper. The boot service `a20-drives.service` runs
+    `a20-drives.sh`: it regenerates missing units after a config restore,
+    starts everything after `network-online.target` and retries a flaky
+    mount once (log: `/var/log/a20-drives.log`). A failed drive is skipped —
+    it never blocks boot.
+  - Each drive shows its mount state and size/free space, with
+    **Mount / Unmount / Remove**.
+  - CIFS credentials are stored in plain text on the card
+    (`/etc/default/a20-drives.conf`, root-only, mode 600) — the page warns
+    about it.
+  - After mounting, add the mount path in Lyrion as a media folder and
+    rescan (the library does not pick it up automatically).
+  - Not included: SMB network browsing (add shares by path), NFS (no
+    `mount.nfs` on this board), NTFS on local drives (untested).
+- **8-tab nav bar**: Main, Squeezelite, Network, Tweaks, Diagnostics,
+  Drives, LMS, About with narrower tab widths (`.nav8`).
+- Carried over from image 11: Lyrion web UI works out of the box (real
+  mtimes), LMS server picker, WiFi extras, SSH on/off, Diagnostics alsacap,
+  LMS playlists folder fix, power-loss backup package, clean power-button
+  shutdown. Image 10: Jivelite 8 on HDMI.
+
 ## What's new in image 11 (2026-12-30)
 
 Release zip: `a20-micro-squeezelite-image11.zip` (GitHub release
@@ -197,7 +233,7 @@ pcp help
 
 ## Quick start
 
-1. Download the latest image zip (`a20-micro-squeezelite-image11.zip`) from
+1. Download the latest image zip (`a20-micro-squeezelite-image12.zip`) from
    [Releases](https://github.com/SecretRook/a20-micro-squeezelite/releases) and
    extract the `.img`.
 2. Write it to an SD card with **balenaEtcher**, or **Rufus in DD image mode**.

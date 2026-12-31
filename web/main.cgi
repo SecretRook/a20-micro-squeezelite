@@ -134,7 +134,7 @@ echo '   <p>LAN LMS server</p>'
 pcp_row_mid
 echo "   <p><a href=\"http://$SERVER_IP:$LMS_WEB_PORT/\" target=\"_blank\">$SERVER_IP</a> - $lms_conn</p>"
 pcp_row_end
-echo '   <p>the player uses this server; local server lives on the Lyrion tab</p>'
+echo '   <p>The player uses this server; local server lives on the Lyrion tab</p>'
 pcp_row_close
 pcp_row_start even
 echo '   <p>Player name</p>'
@@ -171,21 +171,21 @@ echo '   <p><button type="submit" name="action" value="update_sl">Update</button
 pcp_row_mid
 echo '   <p>Update Squeezelite</p>'
 pcp_row_end
-echo "   <p>update the squeezelite binary from SourceForge (armhf) - version $(pcp_get_squeezelite_version)</p>"
+echo "   <p>Update the squeezelite binary from SourceForge (armhf) - version $(pcp_get_squeezelite_version)</p>"
 pcp_row_close
 pcp_row_start odd
 echo '   <p><button type="submit" name="action" value="goto_diag">Diagnostics</button></p>'
 pcp_row_mid
 echo '   <p>Go to Diagnostics page</p>'
 pcp_row_end
-echo '   <p>player status, logs, audio devices, network, system</p>'
+echo '   <p>Player status, logs, audio devices, network, system</p>'
 pcp_row_close
 pcp_row_start even
 echo '   <p><button type="submit" name="action" value="goto_backup">Backup</button></p>'
 pcp_row_mid
 echo '   <p>Backup your changes</p>'
 pcp_row_end
-echo '   <p>download a config archive (tar.gz of every setting) - Backup &amp; Restore page</p>'
+echo '   <p>Download a config archive (tar.gz of every setting) - Backup &amp; Restore page</p>'
 pcp_row_close
 pcp_table_end
 echo '</form>'
@@ -198,7 +198,7 @@ echo '   <p>Config pages</p>'
 pcp_row_mid
 echo '   <p><a href="/cgi-bin/backup.cgi">Backup &amp; Restore</a> &nbsp;-&nbsp; <a href="/cgi-bin/security.cgi">UI password</a></p>'
 pcp_row_end
-echo '   <p>save/restore all settings; optional web UI login</p>'
+echo '   <p>Save/restore all settings; optional web UI login</p>'
 pcp_row_close
 pcp_table_end
 echo '</form>'
@@ -231,14 +231,14 @@ echo '   <p>Disk</p>'
 pcp_row_mid
 echo "   <p>$(pcp_get_disk)</p>"
 pcp_row_end
-echo '   <p>root filesystem - "Expand rootfs" fills the whole card</p>'
+echo '   <p>Root filesystem - "Expand rootfs" fills the whole card</p>'
 pcp_row_close
 pcp_row_start even
 echo '   <p>IP / MAC</p>'
 pcp_row_mid
 echo "   <p>$(pcp_get_ip) / $(pcp_get_mac)</p>"
 pcp_row_end
-echo '   <p>as assigned by the network (Network Settings for static)</p>'
+echo '   <p>As assigned by the network (Network Settings for static)</p>'
 pcp_row_close
 pcp_table_end
 
@@ -254,7 +254,7 @@ echo '   <p>Share status</p>'
 pcp_row_mid
 echo "   <p>$smb_html &nbsp;- PCs reach \\\\name\\music</p>"
 pcp_row_end
-echo '   <p>guest access, no password - drag-drop MP3 folders from Windows</p>'
+echo '   <p>Guest access, no password - drag-drop MP3 folders from Windows</p>'
 pcp_row_close
 pcp_row_start odd
 echo '   <p>Music card</p>'
@@ -268,7 +268,7 @@ echo '   <p>Share name</p>'
 pcp_row_mid
 echo "   <p><input class=\"large13\" type=\"text\" name=\"smbname\" value=\"$SMB_NAME\" size=\"16\" maxlength=\"15\"> <button type=\"submit\" name=\"action\" value=\"samba_save\">Save name</button></p>"
 pcp_row_end
-echo '   <p>letters/digits/dash only, max 15 chars - PCs reach \\name\music</p>'
+echo '   <p>Letters/digits/dash only, max 15 chars - PCs reach \\name\music</p>'
 pcp_row_close
 # When the LMS server runs piCorePlayer, tell the user exactly how to feed
 # this card's share into that server's library.
@@ -279,7 +279,7 @@ if [ "$(pcp_get_server_is_pcp)" = "yes" ]; then
   pcp_row_mid
   echo '   <p>detected</p>'
   pcp_row_end
-  echo '   <p>to use THIS card as a server library: open the pCP web UI</p>'
+  echo '   <p>To use THIS card as a server library: open the pCP web UI</p>'
   pcp_row_close
   pcp_row_start odd
   echo '   <p>pCP mount settings</p>'
@@ -312,14 +312,14 @@ echo '   <p>Timezone</p>'
 pcp_row_mid
 echo "   <p><select name=\"tzone\">$(pcp_timezone_options "$tz_cur")</select></p>"
 pcp_row_end
-echo '   <p>current zone preselected - AEST/AEDT = Australia/Sydney</p>'
+echo '   <p>Current zone preselected - AEST/AEDT = Australia/Sydney</p>'
 pcp_row_close
 pcp_row_start even
 echo '   <p>NTP servers</p>'
 pcp_row_mid
 echo "   <p><input class=\"large13\" type=\"text\" name=\"ntpservers\" value=\"$ntp_cur\" size=\"24\" maxlength=\"200\" placeholder=\"blank = Debian pool\"></p>"
 pcp_row_end
-echo '   <p>space-separated hosts/IPs; blank = default Debian pool</p>'
+echo '   <p>Space-separated hosts/IPs; blank = default Debian pool</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="time_save">Apply date/time</button> <button type="submit" name="action" value="ntp_on">NTP ON</button> <button type="submit" name="action" value="ntp_off">NTP OFF</button>'
 pcp_table_end

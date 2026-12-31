@@ -95,14 +95,14 @@ echo '   <p>Backup file</p>'
 pcp_row_mid
 echo '   <p><input type="file" id="bkfile" accept=".gz,.tgz,.tar.gz,application/gzip"> <span id="bkname" style="font-size:11px;"></span></p>'
 pcp_row_end
-echo '   <p>pick a file from an earlier "Download backup" - read locally in the browser</p>'
+echo '   <p>Pick a file from an earlier "Download backup" - read locally in the browser</p>'
 pcp_row_close
 pcp_row_start odd
 echo '   <p>Backup data (base64)</p>'
 pcp_row_mid
 echo '   <p><textarea id="bkdata" name="backup_data" rows="4" cols="24" style="width:196px; height:72px;" placeholder="filled automatically when you choose a file above; you can also paste the base64 text of a backup"></textarea></p>'
 pcp_row_end
-echo '   <p>only the config members listed above are accepted - any other archive entry rejects the whole restore</p>'
+echo '   <p>Only the config members listed above are accepted - any other archive entry rejects the whole restore</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="restore">Restore config</button>'
 pcp_table_end

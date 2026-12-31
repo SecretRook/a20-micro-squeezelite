@@ -103,7 +103,7 @@ echo '   <p>Player name</p>'
 pcp_row_mid
 echo "   <input class=\"large15\" type=\"text\" name=\"name\" value=\"$(pcp_html_escape "$w_name")\" maxlength=\"40\">"
 pcp_row_end
-echo '   <p>the name LMS shows for this player (-n); the default Olimex-pCP-&lt;last 4 of the MAC&gt; keeps several boards distinct</p>'
+echo '   <p>The name LMS shows for this player (-n); the default Olimex-pCP-&lt;last 4 of the MAC&gt; keeps several boards distinct</p>'
 pcp_row_close
 pcp_row_start odd
 echo '   <p>LMS server IP</p>'
@@ -117,7 +117,7 @@ echo '   <p>Timezone</p>'
 pcp_row_mid
 echo "   <select class=\"large13\" name=\"tzone\">$tz_opts</select>"
 pcp_row_end
-echo '   <p>the board has no clock battery - the time comes from NTP (chrony) and is shown in this zone</p>'
+echo '   <p>The board has no clock battery - the time comes from NTP (chrony) and is shown in this zone</p>'
 pcp_row_close
 pcp_row_start odd
 echo '   <p>Web UI theme</p>'
@@ -131,7 +131,7 @@ echo '   <p>Web UI password (optional)</p>'
 pcp_row_mid
 echo '   <input class="large13" type="password" name="pw" value="" autocomplete="new-password">'
 pcp_row_end
-echo '   <p>leave blank for an open UI on a trusted LAN; at least 6 characters (username: admin, changeable later on the Security page)</p>'
+echo '   <p>Leave blank for an open UI on a trusted LAN; at least 6 characters (username: admin, changeable later on the Security page)</p>'
 pcp_row_close
 pcp_row_start odd
 echo '   <p>Repeat password</p>'

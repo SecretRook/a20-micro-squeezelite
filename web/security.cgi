@@ -84,14 +84,14 @@ else
   echo '   <p>off - no password (open web UI)</p>'
 fi
 pcp_row_end
-echo '   <p>cookie login (a20auth), applies to every control page</p>'
+echo '   <p>Cookie login (a20auth), applies to every control page</p>'
 pcp_row_close
 pcp_row_start odd
 echo '   <p>Note</p>'
 pcp_row_mid
 echo '   <p>Plain HTTP on the LAN - the password protects the control pages from casual use, it is not encryption. Style sheets and images stay public.</p>'
 pcp_row_end
-echo '   <p>forgotten password: ssh root, then "rm /etc/a20-ui-auth"</p>'
+echo '   <p>Forgotten password: ssh root, then "rm /etc/a20-ui-auth"</p>'
 pcp_row_close
 pcp_table_end
 
@@ -103,14 +103,14 @@ if [ "$enabled" = "1" ]; then
   pcp_row_mid
   echo "   <input class=\"large13\" type=\"text\" name=\"user\" value=\"$cur_user\" autocomplete=\"username\">"
   pcp_row_end
-  echo '   <p>letters/digits/dot/dash/underscore, max 32</p>'
+  echo '   <p>Letters/digits/dot/dash/underscore, max 32</p>'
   pcp_row_close
   pcp_row_start odd
   echo '   <p>New password</p>'
   pcp_row_mid
   echo '   <input class="large13" type="password" name="pw" value="" autocomplete="new-password">'
   pcp_row_end
-  echo '   <p>at least 6 characters</p>'
+  echo '   <p>At least 6 characters</p>'
   pcp_row_close
   pcp_row_start even
   echo '   <p>Repeat password</p>'
@@ -142,14 +142,14 @@ else
   pcp_row_mid
   echo '   <input class="large13" type="text" name="user" value="admin" autocomplete="username">'
   pcp_row_end
-  echo '   <p>default: admin</p>'
+  echo '   <p>Default: admin</p>'
   pcp_row_close
   pcp_row_start odd
   echo '   <p>Password</p>'
   pcp_row_mid
   echo '   <input class="large13" type="password" name="pw" value="" autocomplete="new-password">'
   pcp_row_end
-  echo '   <p>at least 6 characters</p>'
+  echo '   <p>At least 6 characters</p>'
   pcp_row_close
   pcp_row_start even
   echo '   <p>Repeat password</p>'
@@ -183,7 +183,7 @@ echo '   <p>Note</p>'
 pcp_row_mid
 echo '   <p>Turn SSH off when you do not need shell access. While SSH is off it can only be turned back on from this web page; if the web UI is also unreachable, recovery needs a re-flash.</p>'
 pcp_row_end
-echo '   <p>the web UI stays available either way</p>'
+echo '   <p>The web UI stays available either way</p>'
 pcp_row_close
 pcp_buttons_row "$ssh_btn"
 pcp_table_end

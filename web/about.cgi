@@ -85,14 +85,14 @@ echo '   <p>BusyBox</p>'
 pcp_row_mid
 echo "   <p>$bb_ver</p>"
 pcp_row_end
-echo '   <p>web server: busybox httpd on port 80</p>'
+echo '   <p>Web server: busybox httpd on port 80</p>'
 pcp_row_close
 pcp_row_start even
 echo '   <p>LMS server</p>'
 pcp_row_mid
 echo "   <p>$SERVER_IP</p>"
 pcp_row_end
-echo "   <p>web UI: <a href=\"http://$SERVER_IP:$LMS_WEB_PORT/\" target=\"_blank\">http://$SERVER_IP:$LMS_WEB_PORT/</a></p>"
+echo "   <p>Web UI: <a href=\"http://$SERVER_IP:$LMS_WEB_PORT/\" target=\"_blank\">http://$SERVER_IP:$LMS_WEB_PORT/</a></p>"
 pcp_row_close
 pcp_table_end
 
@@ -103,7 +103,7 @@ echo '   <p>Update check</p>'
 pcp_row_mid
 echo "   <p>$update_html</p>"
 pcp_row_end
-echo '   <p>compares the installed image with the latest GitHub release - read-only: nothing is downloaded or installed; updates are a zip download + reflash</p>'
+echo '   <p>Compares the installed image with the latest GitHub release - read-only: nothing is downloaded or installed; updates are a zip download + reflash</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="update_check">Check now</button>'
 pcp_table_end
@@ -122,7 +122,7 @@ echo '   <p>Option docs</p>'
 pcp_row_mid
 echo '   <p><a href="https://ralph-irving.github.io/squeezelite.html" target="_blank">squeezelite man page</a> &nbsp;-&nbsp; <a href="https://wiki.lyrion.org/index.php/Squeezelite" target="_blank">Lyrion wiki</a> &nbsp;-&nbsp; <a href="https://docs.picoreplayer.org/components/squeezelite" target="_blank">pCP docs</a></p>'
 pcp_row_end
-echo '   <p>all squeezelite command-line options</p>'
+echo '   <p>All squeezelite command-line options</p>'
 pcp_row_close
 pcp_row_start odd
 echo '   <p>UI inspiration</p>'

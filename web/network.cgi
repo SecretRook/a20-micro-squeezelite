@@ -415,7 +415,7 @@ echo '   <p>Set hostname</p>'
 pcp_row_mid
 echo "   <p><input class=\"large13\" type=\"text\" name=\"host\" value=\"$(pcp_get_hostname)\" size=\"24\" maxlength=\"63\"> <button type=\"submit\" name=\"action\" value=\"host_save\">Save hostname</button></p>"
 pcp_row_end
-echo '   <p>letters/digits/dash, max 63 chars; the player name shown in LMS is not changed</p>'
+echo '   <p>Letters/digits/dash, max 63 chars; the player name shown in LMS is not changed</p>'
 pcp_row_close
 pcp_table_end
 echo '</form>'
@@ -518,7 +518,7 @@ done
 csel="$csel</select>"
 echo "$csel"
 pcp_row_end
-echo '   <p>regulatory domain for the dongle (wpa_cli set country) - applied now and at every boot (wifi-country.service)</p>'
+echo '   <p>Regulatory domain for the dongle (wpa_cli set country) - applied now and at every boot (wifi-country.service)</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="wifi_country_save">Save country</button>'
 pcp_table_end

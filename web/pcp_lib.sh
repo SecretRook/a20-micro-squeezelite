@@ -884,8 +884,9 @@ pcp_lms_players_list() {
 
 pcp_player_tabs() {
   # pCP-style top toolbar (pCP order: this row, then the controls bar, then
-  # the banner): Help tab + one tab per detected pCP player + LMS version
-  # tab. Rendered server-side - no JavaScript needed. The active tab (this
+  # the banner): Help tab + one tab per detected pCP player + an LMS tab
+  # (pCP style: label "LMS", version on hover). Rendered server-side - no
+  # JavaScript needed. The active tab (this
   # box's own IP) gets the tab7a style, like pCP. Names are clipped at 20
   # chars and HTML-stripped, mirroring pCP's playerstabs.cgi.
   #
@@ -929,7 +930,9 @@ pcp_player_tabs() {
   done
   lmsv=$(pcp_get_lms_version)
   if [ -n "$lmsv" ]; then
-    echo "  <a class=\"tab20\" href=\"http://$SERVER_IP:${LMS_WEB_PORT:-9000}/\" title=\"$SERVER_IP\" target=\"_blank\">LMS v$lmsv</a>"
+    # pCP style: the tab just says "LMS"; the version lives in the hover
+    # tooltip (and the local version query still runs to decide the tab)
+    echo "  <a class=\"tab20\" href=\"http://$SERVER_IP:${LMS_WEB_PORT:-9000}/\" title=\"LMS v$lmsv - $SERVER_IP\" target=\"_blank\">LMS</a>"
   fi
   echo '</p>'
   echo '<div class="tab7end">A20 MICRO</div>'

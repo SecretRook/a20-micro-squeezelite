@@ -87,14 +87,14 @@ echo "$(pcp_indicator_html "$lms_svc_state")"
 pcp_row_mid
 echo '   <p>Local Lyrion Music Server (optional, port 9000) - '"$(pcp_status_html "$lms_svc_state")"'</p>'
 pcp_row_end
-echo '   <p>the board is a PLAYER by default - only one server is needed on the LAN</p>'
+echo '   <p>The board is a PLAYER by default - only one server is needed on the LAN</p>'
 pcp_row_close
 pcp_row_start odd
 echo '   <p>LMS version</p>'
 pcp_row_mid
 echo "   <p>$lms_ver</p>"
 pcp_row_end
-echo '   <p>shown when the local server is running</p>'
+echo '   <p>Shown when the local server is running</p>'
 pcp_row_close
 pcp_row_start even
 echo '   <p>Start at boot</p>'
@@ -108,21 +108,21 @@ echo '   <p>LAN LMS server</p>'
 pcp_row_mid
 echo "   <p><a href=\"http://$SERVER_IP:$LMS_WEB_PORT/\" target=\"_blank\">$SERVER_IP</a> - $lms_conn</p>"
 pcp_row_end
-echo '   <p>the squeezelite player connects to this server (Squeezelite Settings to change)</p>'
+echo '   <p>The squeezelite player connects to this server (Squeezelite Settings to change)</p>'
 pcp_row_close
 pcp_row_start even
 echo '   <p>LMS Interface</p>'
 pcp_row_mid
 echo "   <p>$lms_local_link &nbsp;-&nbsp; <a href=\"http://$SERVER_IP:$LMS_WEB_PORT/\" target=\"_blank\">LAN ($SERVER_IP)</a></p>"
 pcp_row_end
-echo '   <p>open the Lyrion web UI - local or the LAN server</p>'
+echo '   <p>Open the Lyrion web UI - local or the LAN server</p>'
 pcp_row_close
 pcp_row_start odd
 echo '   <p>LMS web port</p>'
 pcp_row_mid
 echo "   <p><input class=\"large13\" type=\"text\" name=\"port\" value=\"$LMS_WEB_PORT\" size=\"6\" maxlength=\"5\"> <button type=\"submit\" name=\"action\" value=\"port_save\">Save port</button></p>"
 pcp_row_end
-echo '   <p>web UI + JSON-RPC port of the LMS server (default 9000) - used by the LMS links and status checks; the local server always uses 9000</p>'
+echo '   <p>Web UI + JSON-RPC port of the LMS server (default 9000) - used by the LMS links and status checks; the local server always uses 9000</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="lms_on">Start LMS</button> <button type="submit" name="action" value="lms_off">Stop LMS</button> <button type="submit" name="action" value="lms_restart">Restart LMS</button>'
 pcp_buttons_row '<button type="submit" name="action" value="lms_boot_on">ENABLE at boot</button> <button type="submit" name="action" value="lms_boot_off">DISABLE at boot</button> <button type="submit" name="action" value="lms_rescan">Rescan library</button>'

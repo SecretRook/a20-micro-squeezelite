@@ -301,7 +301,7 @@ else
   echo '   <p>Light (default)</p>'
 fi
 pcp_row_end
-echo '   <p>also toggled from the "Theme" tab at the bottom of every page</p>'
+echo '   <p>Also toggled from the "Theme" tab at the bottom of every page</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="theme_light">Light</button> <button type="submit" name="action" value="theme_dark">Dark</button>'
 pcp_table_end
@@ -324,21 +324,21 @@ echo '   <p>Player tabs</p>'
 pcp_row_mid
 echo "   <p><input type=\"checkbox\" name=\"ui_tabs\" value=\"1\"$chk_tabs> show the top player-tabs bar (Help, detected players, LMS version)</p>"
 pcp_row_end
-echo '   <p>untick to hide the bar on every page</p>'
+echo '   <p>Untick to hide the bar on every page</p>'
 pcp_row_close
 pcp_row_start odd
 echo '   <p>Controls bar</p>'
 pcp_row_mid
 echo "   <p><input type=\"checkbox\" name=\"ui_controls\" value=\"1\"$chk_ctrl> show the LMS controls bar (Random, Volume, Previous/Next, Play, Stop)</p>"
 pcp_row_end
-echo '   <p>untick for a kiosk-style display without the transport buttons</p>'
+echo '   <p>Untick for a kiosk-style display without the transport buttons</p>'
 pcp_row_close
 pcp_row_start even
 echo '   <p>Footer</p>'
 pcp_row_mid
 echo "   <p><input type=\"checkbox\" name=\"ui_footer\" value=\"1\"$chk_foot> show the black footer bar (player name, version, LMS state, time)</p>"
 pcp_row_end
-echo '   <p>the bottom Theme tab and the copyright line always stay</p>'
+echo '   <p>The bottom Theme tab and the copyright line always stay</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="ui_save">Save display options</button>'
 pcp_table_end
@@ -366,14 +366,14 @@ echo "$(pcp_indicator_html "$jive_state")"
 pcp_row_mid
 echo "   <p>Jivelite on-screen UI - $(pcp_status_html "$jive_state")</p>"
 pcp_row_end
-echo '   <p>the Squeezebox Touch style interface on the HDMI output (Xorg + Jivelite 8)</p>'
+echo '   <p>The Squeezebox Touch style interface on the HDMI output (Xorg + Jivelite 8)</p>'
 pcp_row_close
 pcp_row_start odd
 echo '   <p>HDMI output</p>'
 pcp_row_mid
 echo "   <p>$hdmi_status $( [ "$hdmi_mode" = "-" ] || echo "($hdmi_mode)" )</p>"
 pcp_row_end
-echo '   <p>the connector a TV/monitor is plugged into; the mode is what Xorg currently drives</p>'
+echo '   <p>The connector a TV/monitor is plugged into; the mode is what Xorg currently drives</p>'
 pcp_row_close
 pcp_row_start even
 echo '   <p>Start at boot</p>'
@@ -387,7 +387,7 @@ echo '   <p>Resolution / skin</p>'
 pcp_row_mid
 echo '   <p>Jivelite asks for the resolution and skin after it starts - choose one on the screen (no setting here).</p>'
 pcp_row_end
-echo '   <p>a TV plugged into HDMI is used at its preferred mode automatically</p>'
+echo '   <p>A TV plugged into HDMI is used at its preferred mode automatically</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="jive_start">Start Jivelite</button> <button type="submit" name="action" value="jive_stop">Stop Jivelite</button> <button type="submit" name="action" value="jive_restart">Restart Jivelite</button>'
 pcp_buttons_row '<button type="submit" name="action" value="jive_boot_on">ENABLE at boot</button> <button type="submit" name="action" value="jive_boot_off">DISABLE at boot</button>'

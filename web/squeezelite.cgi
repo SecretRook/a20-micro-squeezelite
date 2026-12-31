@@ -114,7 +114,7 @@ echo '   <p>Squeezelite command string</p>'
 pcp_row_mid
 echo "   <p>$cmdline</p>"
 pcp_row_end
-echo '   <p>the exact command the player service runs (slstart.sh)</p>'
+echo '   <p>The exact command the player service runs (slstart.sh)</p>'
 pcp_row_close
 pcp_row_start odd
 echo '   <p>Player name</p>'
@@ -170,7 +170,7 @@ echo '   <p>Scan</p>'
 pcp_row_mid
 echo '   <p><button type="submit" name="action" value="lms_scan">Scan for LMS servers</button></p>'
 pcp_row_end
-echo '   <p>broadcasts on the LAN (UDP 3483), takes about 3 seconds - "Use" makes the player reconnect to that server</p>'
+echo '   <p>Broadcasts on the LAN (UDP 3483), takes about 3 seconds - "Use" makes the player reconnect to that server</p>'
 pcp_row_close
 pcp_table_end
 echo '</form>'
@@ -195,9 +195,9 @@ echo "$test_msg"
 pcp_row_start even
 echo '   <p>Test tone</p>'
 pcp_row_mid
-echo "   <p>plays a 440 Hz sine on <b>$OUTPUT_DEVICE</b></p>"
+echo "   <p>Plays a 440 Hz sine on <b>$OUTPUT_DEVICE</b></p>"
 pcp_row_end
-echo '   <p>stops the player for a few seconds (the player is restarted afterwards) - raise the volume on the Main page first if needed</p>'
+echo '   <p>Stops the player for a few seconds (the player is restarted afterwards) - raise the volume on the Main page first if needed</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="speakertest">Play test tone (3 s)</button>'
 pcp_table_end

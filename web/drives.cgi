@@ -147,7 +147,7 @@ if [ -n "$drives_out" ]; then
     pcp_row_mid
     echo "   <p>$(pcp_drive_mntpoint "$dname")</p>"
     pcp_row_end
-    echo '   <p>use this path as the Lyrion media folder</p>'
+    echo '   <p>Use this path as the Lyrion media folder</p>'
     pcp_row_close
     echo "   <input type=\"hidden\" name=\"dname\" value=\"$(pcp_html_escape "$dname")\">"
     if [ "$dstate" = "mounted" ]; then
@@ -169,7 +169,7 @@ else
   pcp_row_mid
   echo '   <p>none configured</p>'
   pcp_row_end
-  echo '   <p>add one below</p>'
+  echo '   <p>Add one below</p>'
   pcp_row_close
   pcp_table_end
 fi
@@ -202,21 +202,21 @@ echo '   <p>Name</p>'
 pcp_row_mid
 echo '   <input class="large13" type="text" name="dname" value="" maxlength="32">'
 pcp_row_end
-echo '   <p>the mount point becomes /mnt/<name></p>'
+echo '   <p>The mount point becomes /mnt/<name></p>'
 pcp_row_close
 pcp_row_start even
 echo '   <p>CIFS server</p>'
 pcp_row_mid
 echo '   <input class="large13" type="text" name="dserver" value="" placeholder="10.1.1.20">'
 pcp_row_end
-echo '   <p>hostname or IP (CIFS only)</p>'
+echo '   <p>Hostname or IP (CIFS only)</p>'
 pcp_row_close
 pcp_row_start odd
 echo '   <p>CIFS share</p>'
 pcp_row_mid
 echo '   <input class="large13" type="text" name="dshare" value="" placeholder="music">'
 pcp_row_end
-echo '   <p>share name, no slashes (CIFS only)</p>'
+echo '   <p>Share name, no slashes (CIFS only)</p>'
 pcp_row_close
 pcp_row_start even
 echo '   <p>Local device</p>'
@@ -231,7 +231,7 @@ if [ -n "$devlist" ]; then
   pcp_row_mid
   echo "   <p>$(printf '%s\n' "$(pcp_html_escape "$devlist")" | awk '{printf "%s<br>", $0}')</p>"
   pcp_row_end
-  echo '   <p>from blkid - use a path above, or its UUID</p>'
+  echo '   <p>From blkid - use a path above, or its UUID</p>'
   pcp_row_close
 fi
 pcp_row_start even
@@ -239,21 +239,21 @@ echo '   <p>User</p>'
 pcp_row_mid
 echo '   <input class="large13" type="text" name="duser" value="" autocomplete="off">'
 pcp_row_end
-echo '   <p>empty for a guest share</p>'
+echo '   <p>Empty for a guest share</p>'
 pcp_row_close
 pcp_row_start odd
 echo '   <p>Password</p>'
 pcp_row_mid
 echo '   <input class="large13" type="password" name="dpass" value="" autocomplete="new-password">'
 pcp_row_end
-echo '   <p>no pipes or newlines; stored in plain text on this card</p>'
+echo '   <p>No pipes or newlines; stored in plain text on this card</p>'
 pcp_row_close
 pcp_row_start even
 echo '   <p>Options</p>'
 pcp_row_mid
 echo '   <input class="large13" type="text" name="dopts" value="ro" maxlength="128">'
 pcp_row_end
-echo '   <p>mount options, comma separated (e.g. ro,vers=3.0)</p>'
+echo '   <p>Mount options, comma separated (e.g. ro,vers=3.0)</p>'
 pcp_row_close
 pcp_buttons_row '<button type="submit" name="action" value="add">Add drive</button>'
 pcp_table_end
@@ -264,7 +264,7 @@ pcp_table_top "Notes"
 pcp_row_start even
 echo '   <p>Lyrion</p>'
 pcp_row_mid
-echo '   <p>after mounting, add the mount path (/mnt/<name>) as a media folder in Lyrion (Settings > Media folders) and rescan - the library does not pick it up automatically</p>'
+echo '   <p>After mounting, add the mount path (/mnt/<name>) as a media folder in Lyrion (Settings > Media folders) and rescan - the library does not pick it up automatically</p>'
 pcp_row_end
 echo '   <p></p>'
 pcp_row_close
@@ -273,14 +273,14 @@ echo '   <p>Credentials</p>'
 pcp_row_mid
 echo '   <p>CIFS user/password are stored in plain text on this card (/etc/default, root-only readable) - the LAN web UI password gate protects this page, not the card</p>'
 pcp_row_end
-echo '   <p>local disks: ext4/vfat/exFAT work; NTFS is untested</p>'
+echo '   <p>Local disks: ext4/vfat/exFAT work; NTFS is untested</p>'
 pcp_row_close
 pcp_row_start even
 echo '   <p>At boot</p>'
 pcp_row_mid
 echo '   <p>a20-drives.service remounts every configured drive after the network is up; a drive that fails is logged and skipped, it never blocks the boot</p>'
 pcp_row_end
-echo '   <p>log: /var/log/a20-drives.log</p>'
+echo '   <p>Log: /var/log/a20-drives.log</p>'
 pcp_row_close
 pcp_table_end
 
