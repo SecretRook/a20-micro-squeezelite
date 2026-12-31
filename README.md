@@ -18,6 +18,27 @@ A20-OLinuXino-MICRO ──Ethernet / USB WiFi──> Lyrion Media Server (LMS)
         └─ optional local LMS on the board itself (port 9000)
 ```
 
+## What's new in image 13 (2026-12-31)
+
+Release zip: `a20-micro-squeezelite-image13.zip` (GitHub release
+[olimex-a20-image13](https://github.com/SecretRook/a20-micro-squeezelite/releases/tag/olimex-a20-image13)).
+
+Phase E bug-fix pass on image 12:
+
+- **Nav bar back to 7 tabs** (`.nav7` widths): Main Page, Squeezelite
+  Settings, Network Settings, Tweaks, Drives, Lyrion, About. "Squeezelite
+  Settings" renders on one line again (the image-12 `.nav8` widths made it
+  wrap), and **Diagnostics is no longer a tab** — like pCP 11.1.0 it is a
+  button on the Main Page ("Go to Diagnostics page").
+- **Samba boot fix**: `/var/lib/samba/private` (the `secrets.tdb` directory)
+  is now part of the image, so `smbd` starts cleanly on a fresh card even
+  when no Share ON/Save action has run yet. Image 12 failed with
+  "smbd can not open secrets.tdb" after a config restore.
+- **Drives page fix**: removing a drive rewrites
+  `/etc/default/a20-drives.conf` via awk+mv, which dropped the file mode to
+  644 — the conf holds plain-text share credentials. The remove action now
+  restores mode 600 and cleans up the emptied `/mnt/<name>` directory.
+
 ## What's new in image 12 (2026-12-31)
 
 Release zip: `a20-micro-squeezelite-image12.zip` (GitHub release
@@ -233,7 +254,7 @@ pcp help
 
 ## Quick start
 
-1. Download the latest image zip (`a20-micro-squeezelite-image12.zip`) from
+1. Download the latest image zip (`a20-micro-squeezelite-image13.zip`) from
    [Releases](https://github.com/SecretRook/a20-micro-squeezelite/releases) and
    extract the `.img`.
 2. Write it to an SD card with **balenaEtcher**, or **Rufus in DD image mode**.
