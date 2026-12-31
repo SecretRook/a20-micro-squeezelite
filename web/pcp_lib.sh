@@ -239,24 +239,25 @@ pcp_navigation() {
   <td>
    <p>
 NAVSTART
-  # Order mirrors pCP 11 nav (Main/Squeezelite/Wifi/Tweaks/Drives/Lyrion/About):
-  # Network takes the Wifi slot, the Drives tab is item 17's real Drives page
-  # (CIFS + SATA/USB), Diagnostics is our extra tab. pCP keeps the Lyrion tab
-  # centred with the Lyrion logo image before the label. 8 tabs use the
-  # .nav8/.nav8a widths (115px, already in piCorePlayer.css): 8 x 115 = 920px
-  # fits the 956px nav row; the older .nav7 (133px) would overflow.
-  for item in main squeezelite network tweaks diagnostics drives lms about; do
+  # Order matches pCP 11.1.0 (10.1.1.63) nav: Main Page / Squeezelite Settings /
+  # Wifi Settings / Tweaks / Drives / About. Network takes the Wifi slot, our
+  # Lyrion tab (local LMS operations, the pCP LMS extension's page) sits
+  # before About with the Lyrion logo, and Diagnostics is NOT a tab: like pCP
+  # it is a button on the Main Page ("Go to Diagnostics page"). 7 tabs use
+  # the .nav7/.nav7a widths (133px, already in piCorePlayer.css): 7 x 133 =
+  # 931px fits the 956px nav row, and "Squeezelite Settings" stays on one
+  # line (the 8-tab .nav8 115px width made it wrap).
+  for item in main squeezelite network tweaks drives lms about; do
     if [ "$item" = "$active" ]; then
-      cls="nav8a"
+      cls="nav7a"
     else
-      cls="nav8"
+      cls="nav7"
     fi
     case "$item" in
       main)        echo "<a class=\"$cls\" href=\"/cgi-bin/main.cgi\" title=\"A20 MICRO - Main Page\">Main Page</a>" ;;
       squeezelite) echo "<a class=\"$cls\" href=\"/cgi-bin/squeezelite.cgi\" title=\"A20 MICRO - Squeezelite Settings\">Squeezelite Settings</a>" ;;
       network)     echo "<a class=\"$cls\" href=\"/cgi-bin/network.cgi\" title=\"A20 MICRO - Network Settings\">Network Settings</a>" ;;
       tweaks)      echo "<a class=\"$cls\" href=\"/cgi-bin/tweaks.cgi\" title=\"A20 MICRO - Tweaks\">Tweaks</a>" ;;
-      diagnostics) echo "<a class=\"$cls\" href=\"/cgi-bin/diagnostics.cgi\" title=\"A20 MICRO - Diagnostics\">Diagnostics</a>" ;;
       drives)      echo "<a class=\"$cls\" href=\"/cgi-bin/drives.cgi\" title=\"A20 MICRO - Drives\">Drives</a>" ;;
       lms)         echo "<a style=\"text-align:center;\" class=\"$cls\" href=\"/cgi-bin/lms.cgi\" title=\"A20 MICRO - Lyrion\"><img style=\"width:20px;height:20px;vertical-align:middle;\" src=\"/images/lyrion.png\" alt=\"Lyrion\">Lyrion</a>" ;;
       about)       echo "<a class=\"$cls\" href=\"/cgi-bin/about.cgi\" title=\"A20 MICRO - About\">About</a>" ;;
@@ -2130,9 +2131,13 @@ pcp_drive_remove() {
   if [ -f "$A20_DRIVES_CONF" ]; then
     tmp="$A20_DRIVES_CONF.new"
     awk -F'|' -v n="$name" '$2 != n' "$A20_DRIVES_CONF" > "$tmp" && mv "$tmp" "$A20_DRIVES_CONF"
+    # the awk rewrite lands with the default umask; the conf holds plain-text
+    # share credentials, so put the 0600 mode back (Phase E find 2026-12-31)
+    chmod 600 "$A20_DRIVES_CONF" 2>/dev/null
   fi
   rm -f "$DRIVE_UNIT_DIR/$(pcp_drive_unit "$name")" \
         "$(pcp_drive_wrapper "$name")" "$(pcp_drive_credfile "$name")"
+  rmdir "$(pcp_drive_mntpoint "$name")" 2>/dev/null
 }
 
 pcp_drive_mount() {

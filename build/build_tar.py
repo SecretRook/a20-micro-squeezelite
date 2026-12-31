@@ -1225,10 +1225,15 @@ exit 0
                    (WEB / 'a20-journald-volatile.conf').read_bytes(), 0o644)
 
     # Samba runtime dirs (the deb's postinst creates these; a file-wise
-    # install must do it - smbd/nmbd fail without them)
+    # install must do it - smbd/nmbd fail without them). /var/lib/samba/private
+    # is where smbd keeps secrets.tdb: without it smbd dies at boot with
+    # "smbd can not open secrets.tdb" whenever smb.conf appears without the web
+    # UI's Share ON/Save name action having run first (Phase E find
+    # 2026-12-31: a20-backup tar restore + reboot on a fresh card failed smbd).
     for d in ('/etc/samba', '/var/lib/samba', '/var/cache/samba',
               '/var/log/samba', '/var/spool/samba'):
         add_dir(d)
+    add_dir('/var/lib/samba/private', 0o700)
 
     # /run is tmpfs: /run/samba (pid + tdb dir) vanishes at every boot.
     # Without this tmpfiles entry smbd/nmbd crash-loop after a reboot
