@@ -259,11 +259,13 @@ NAVSTART
       network)     echo "<a class=\"$cls\" href=\"/cgi-bin/network.cgi\" title=\"A20 MICRO - Network Settings\">Network Settings</a>" ;;
       tweaks)      echo "<a class=\"$cls\" href=\"/cgi-bin/tweaks.cgi\" title=\"A20 MICRO - Tweaks\">Tweaks</a>" ;;
       drives)      echo "<a class=\"$cls\" href=\"/cgi-bin/drives.cgi\" title=\"A20 MICRO - Drives\">Drives</a>" ;;
-      # The LMS tab: pCP calls its equivalent "LMS" (the piCorePlayer LMS
-      # extension page); ours is the local Lyrion server, so the label says
-      # both - user report 2027-01-01: "lms is missing from the top bar"
-      # because the tab only showed the Lyrion logo + name.
-      lms)         echo "<a style=\"text-align:center;\" class=\"$cls\" href=\"/cgi-bin/lms.cgi\" title=\"A20 MICRO - LMS / Lyrion Music Server\"><img style=\"width:20px;height:20px;vertical-align:middle;\" src=\"/images/lyrion.png\" alt=\"LMS\">LMS</a>" ;;
+      # NAV tab = "Lyrion" with the Lyrion logo - exactly like real pCP's nav
+      # (10.1.1.30/.73 audit 2027-01-01). Do NOT rename it "LMS": the TOOLBAR
+      # player-tabs row already has an "LMS" tab (the server tab next to the
+      # player names) and two LMS-labelled tabs confused them
+      # (user 2027-01-01: "the tab in between Drives and About should be
+      # called Lyrion. the player tab NEXT TO Kitchen and Patio ... LMS").
+      lms)         echo "<a style=\"text-align:center;\" class=\"$cls\" href=\"/cgi-bin/lms.cgi\" title=\"A20 MICRO - Lyrion\"><img style=\"width:20px;height:20px;vertical-align:middle;\" src=\"/images/lyrion.png\" alt=\"Lyrion\">Lyrion</a>" ;;
       about)       echo "<a class=\"$cls\" href=\"/cgi-bin/about.cgi\" title=\"A20 MICRO - About\">About</a>" ;;
     esac
   done
@@ -402,10 +404,10 @@ pcp_controls() {
      <button class="ctrlbutton" type="submit" name="action" value="lms_random">Random</button>
      <button class="ctrlbutton" type="submit" name="action" value="vol_up">Volume Up &#9650;</button>
      <button class="ctrlbutton" type="submit" name="action" value="vol_dn">Volume Down &#9660;</button>
-     <button class="ctrlbutton" type="submit" name="action" value="lms_prev">&#9664;&#9664; Previous Track</button>
-     <button class="ctrlbutton" type="submit" name="action" value="lms_next">Next Track &#9654;&#9654;</button>
-     <button class="ctrlbutton" type="submit" name="action" value="lms_play">Play &#9654;</button>
-     <button class="ctrlbutton" type="submit" name="action" value="lms_stop">Stop &#9632;</button>
+     <button class="ctrlbutton" type="submit" name="action" value="lms_prev">&#9668;&#9668; Previous Track</button>
+     <button class="ctrlbutton" type="submit" name="action" value="lms_next">Next Track &#9658;&#9658;</button>
+     <button class="ctrlbutton" type="submit" name="action" value="lms_play">Play &#9658;</button>
+     <button class="ctrlbutton" type="submit" name="action" value="lms_stop">Stop &#9724;</button>
     </form>
    </p>
   </td>
@@ -879,6 +881,18 @@ pcp_get_lms_version() {
   [ -n "$v" ] && echo "$v"
 }
 
+pcp_get_server_lms_version() {
+  # CONFIGURED LAN LMS server version (SERVER_IP:LMS_WEB_PORT). pCP's
+  # playerstabs.cgi queries its configured server - NOT localhost - so its
+  # LMS tab shows on player-only boxes. Ours reused the local-only query,
+  # and with the local server inactive (the default) it never answered and
+  # the toolbar LMS tab vanished (user report 2027-01-01: "put the lms tab
+  # back - just call it LMS, not LMS 9.1.1": label stays "LMS", version in
+  # the hover tooltip only).
+  v=$(pcp_json_val "$(pcp_lms_query version '"?"')" _version)
+  [ -n "$v" ] && echo "$v"
+}
+
 pcp_lms_servers_found() {
   # LMS servers on the LAN (Phase D server picker): runs the lmsdiscovery
   # helper (UDP 3483 "eNAME?" broadcast) and emits one validated
@@ -945,7 +959,6 @@ pcp_player_tabs() {
   # the same grep-dedupe). pcpd_cli is optional: no binary -> LMS tabs only.
   echo '<!-- Start of player tabs toolbar -->'
   echo '<p style="margin-top: -12px;">'
-  echo ' <a class="tab20" href="/cgi-bin/about.cgi" title="Help">Help</a>'
   myips=" $(hostname -I 2>/dev/null) "
   # Build the combined candidate list: LMS entries first (they win the
   # dedupe), then pcpd-discovered entries. One awk pass drops repeated IPs
@@ -972,12 +985,19 @@ pcp_player_tabs() {
     short=$(printf '%s' "$name" | cut -c 1-20)
     echo "  <a class=\"$st\" href=\"http://$ip/cgi-bin/main.cgi\" title=\"$ip\">$short</a>"
   done
-  lmsv=$(pcp_get_lms_version)
+  lmsv=$(pcp_get_server_lms_version)
   if [ -n "$lmsv" ]; then
-    # pCP style: the tab just says "LMS"; the version lives in the hover
-    # tooltip (and the local version query still runs to decide the tab)
+    # pCP style: the tab just says "LMS" (user: NOT "LMS 9.1.1"); the
+    # version lives in the hover tooltip. The query targets the CONFIGURED
+    # server, like pCP's playerstabs.cgi - the local query never answered
+    # on a player-only box and the tab used to vanish.
     echo "  <a class=\"tab20\" href=\"http://$SERVER_IP:${LMS_WEB_PORT:-9000}/\" title=\"LMS v$lmsv - $SERVER_IP\" target=\"_blank\">LMS</a>"
   fi
+  # Help tab LAST, like pCP (its PlayerTabsAfter slot follows the player
+  # tabs + LMS tab; audit 2027-01-01 against 10.1.1.63). pCP links Help to
+  # picoreplayer.org - we cannot (and should not: our options differ), so
+  # ours opens the LOCAL help page (help.cgi) describing every setting.
+  echo ' <a class="tab20" href="/cgi-bin/help.cgi" title="Help">Help</a>'
   echo '</p>'
   echo '<div class="tab7end">A20 MICRO</div>'
   echo '<!-- End of player tabs toolbar -->'
