@@ -18,6 +18,49 @@ A20-OLinuXino-MICRO ──Ethernet / USB WiFi──> Lyrion Media Server (LMS)
         └─ optional local LMS on the board itself (port 9000)
 ```
 
+## What's new in image 14 (2027-01-01)
+
+Release zip: `a20-micro-squeezelite-image14.zip` (GitHub release
+[olimex-a20-image14](https://github.com/SecretRook/a20-micro-squeezelite/releases/tag/olimex-a20-image14)).
+
+Bakes everything that lived as live UI patches on the board since image 13
+was built (everything since commit `a24ab15`): the pCP audit round + the
+feature round.
+
+- **pCP audit round** (page-by-page comparison against real pCP 11.0.0/11.1.0
+  players):
+  - **LMS toolbar tab on player-only boards** — it queries the *configured*
+    LMS server (not localhost), so the tab shows even without a local LMS.
+    Label stays "LMS"; the version is in the tooltip.
+  - **Local Help page** (`help.cgi`) — the toolbar Help tab now opens 8
+    fieldsets describing every page and option on this board. Real pCP links
+    to picoreplayer.org, which an offline board cannot.
+  - **Controls-bar glyphs byte-identical to pCP** (prev/next/play/stop); nav
+    keeps the Lyrion tab with the Lyrion logo.
+- **Footer**: each `|`-separated segment is an unbreakable `fseg` span, so
+  "LMS 10.1.1.30: connected" can never split across two lines; the footer
+  gained an "A20 MICRO Squeezelite image N" stamp segment.
+- **Backup destination is configurable** (Backup page): internal
+  `/var/lib/a20-backup` by default — *off* the MUSIC card — or a mounted
+  drive from a dropdown. Mount guards run BEFORE any `mkdir` (a destination
+  under an unmounted `/mnt/<name>` or `/media/music` is skipped silently).
+  "Back up now" reports the result.
+- **Cover art**: 72×72 thumbnail on the Main page now-playing row while a
+  track is playing or paused.
+- **Update badge**: the toolbar shows "Update: image N" when the update
+  cache sees a newer release (links to About; cache-only, no network on page
+  render).
+- **Health sparklines**: `a20-health.sh` samples every 10 minutes (systemd
+  timer) into `/var/lib/a20-health/samples.log`; the Diagnostics page gained
+  a **Health (7 days)** fieldset — CPU temperature, LMS response time, load
+  average, WiFi signal — with SVG sparklines over the last 180 samples,
+  styled for both themes.
+- **Wording/cross-links**: the Main Music Card Share fieldset points at the
+  Drives tab; Drives gained a Music card row and lost its useless "Go to
+  Main Page" button; the Drives Options help documents the CIFS recipe
+  `vers=3.0,uid=1001,gid=50,rw` for NAS servers that reject the default
+  read-only mount.
+
 ## What's new in image 13 (2026-12-31)
 
 Release zip: `a20-micro-squeezelite-image13.zip` (GitHub release
@@ -254,7 +297,7 @@ pcp help
 
 ## Quick start
 
-1. Download the latest image zip (`a20-micro-squeezelite-image13.zip`) from
+1. Download the latest image zip (`a20-micro-squeezelite-image14.zip`) from
    [Releases](https://github.com/SecretRook/a20-micro-squeezelite/releases) and
    extract the `.img`.
 2. Write it to an SD card with **balenaEtcher**, or **Rufus in DD image mode**.

@@ -127,13 +127,46 @@ index_html = '''<!DOCTYPE html>
 </html>
 '''
 
-# NOTE (image 13, 2026-12-31): Phase E bug-fix pass on top of image 12
-# (Drives page). The image 12 notes stay below as history
-# ("Release notes for image 12"); image 11 and 10 notes stay below those.
-version_text = '''A20 MICRO Squeezelite image 13 (2026-12-31)
+# NOTE (image 14, 2027-01-01): bakes EVERYTHING that lived as live patches on
+# the board after image 13 was built (everything since commit a24ab15: the
+# audit round vs real pCP + the feature round). The image 13 notes stay below
+# as history ("Release notes for image 13"); image 12/11/10 notes stay below
+# those.
+version_text = '''A20 MICRO Squeezelite image 14 (2027-01-01)
 Base: Olimex A20-OLinuXino Debian Bookworm minimal 20261125
 UI: pCP-style CGI pages (pcp_lib.sh) on busybox httpd
-NEW in image 13 (Phase E bug-fix pass, 2026-12-31):
+NEW in image 14 (everything since image 13 was built, 2027-01-01):
+pCP audit round (compared page-by-page against real pCP 11.0.0/11.1.0
+boxes): the toolbar gains the LMS tab on player-only boards (it queries the
+CONFIGURED LMS server, not localhost), Help moved after the player tabs and
+now opens a LOCAL Help page (help.cgi: 8 fieldsets describing every page
+and option on this board - the real pCP links to picoreplayer.org, which an
+offline board cannot do), the nav keeps the Lyrion tab with the Lyrion
+logo, and the controls-bar glyphs are byte-identical to pCP (prev/next/
+play/stop). Footer: each |-separated footer segment is an unbreakable
+span (fseg) so "LMS 10.1.1.30: connected" can never split across two
+lines, and the footer gained an "A20 MICRO Squeezelite image N" segment.
+Feature round: Backup destination is configurable (Backup page fieldset:
+internal /var/lib/a20-backup by default - off the MUSIC card - or a
+mounted drive from a dropdown; mount guards run before any mkdir; "Back up
+now" runs the backup and reports the result; help text updated). Cover
+art: the Main page now-playing row shows a 72x72 cover-art thumbnail when
+a track is playing or paused. Update badge: the toolbar shows
+"Update: image N" when the update cache sees a newer release (links to
+About). Health sparklines: a20-health.sh collects one sample every
+10 minutes (systemd timer) into /var/lib/a20-health/samples.log
+(epoch|temp_mC|load1|lms_ms|wifi_pct); the Diagnostics page gained a
+"Health (7 days)" fieldset with CPU temperature, LMS response time, load
+average and WiFi signal plus SVG sparklines (last 180 samples, styled for
+both themes). Main page wording: the Music Card Share fieldset now says
+"Mount it on the board first: Drives tab > Add a drive (CIFS, target
+//server/share), then Lyrion > Media folders" and links to Drives; the
+Drives page gained a matching Music card row (the music card is shared OUT
+over SMB from the Main page) and lost its useless "Go to Main Page"
+button fieldset; the Drives Options help documents the CIFS options recipe
+vers=3.0,uid=1001,gid=50,rw for NAS servers that reject the default
+read-only mount.
+Release notes for image 13 (Phase E bug-fix pass, 2026-12-31):
 Nav bar back to 7 tabs (Main Page, Squeezelite Settings, Network Settings,
 Tweaks, Drives, Lyrion, About) using the .nav7 widths: "Squeezelite
 Settings" now renders on ONE line (the image-12 8-tab .nav8 widths made it
@@ -1026,6 +1059,7 @@ with tarfile.open(OUT, mode='w:gz', compresslevel=6) as tf:
     add_from_file('/var/www/squeezelite/cgi-bin/pcp_lib.sh', WEB / 'pcp_lib.sh', 0o644)
     for page in ('main.cgi', 'squeezelite.cgi', 'tweaks.cgi', 'network.cgi',
                  'diagnostics.cgi', 'drives.cgi', 'lms.cgi', 'about.cgi',
+                 'help.cgi',
                  'index.cgi', 'backup.cgi', 'security.cgi', 'login.cgi',
                  'theme.cgi', 'wizard.cgi'):
         add_from_file(f'/var/www/squeezelite/cgi-bin/{page}', WEB / page, 0o755)
