@@ -1233,6 +1233,19 @@ exit 0
     # the symlink is new, never re-emit the directory.
     add_symlink('/etc/systemd/system/timers.target.wants/a20-backup.timer',
                 '/etc/systemd/system/a20-backup.timer')
+
+    # Health collector (image 14): one sample line every 10 min into
+    # /var/lib/a20-health/samples.log (temp/load/LMS RTT/wifi); the
+    # Diagnostics page renders the last ~7 days as sparklines.
+    add_from_bytes('/usr/local/bin/a20-health.sh',
+                   (WEB / 'a20-health.sh').read_bytes(), 0o755)
+    add_from_bytes('/etc/systemd/system/a20-health.service',
+                   (WEB / 'a20-health.service').read_bytes(), 0o644)
+    add_from_bytes('/etc/systemd/system/a20-health.timer',
+                   (WEB / 'a20-health.timer').read_bytes(), 0o644)
+    add_symlink('/etc/systemd/system/timers.target.wants/a20-health.timer',
+                '/etc/systemd/system/a20-health.timer')
+    add_dir('/var/lib/a20-health')
     add_dir('/etc/systemd/journald.conf.d')
     add_from_bytes('/etc/systemd/journald.conf.d/a20-volatile.conf',
                    (WEB / 'a20-journald-volatile.conf').read_bytes(), 0o644)

@@ -146,7 +146,19 @@ pcp_row_close
 pcp_row_start odd
 echo '   <p>Now playing</p>'
 pcp_row_mid
-echo "   <p>$lms_mode &nbsp;/&nbsp; $lms_title</p>"
+# Small cover art (image 14): only while something is actually playing or
+# paused - a stopped player has no current track, so no cover. Served by
+# LMS itself (/music/current/cover.jpg?player=NAME). URL is HTML-escaped
+# (player names may contain & etc.).
+cover=""
+case "$lms_mode" in
+  play|pause)
+    cover_url=$(printf 'http://%s:%s/music/current/cover.jpg?player=%s' \
+      "$SERVER_IP" "${LMS_WEB_PORT:-9000}" "$PLAYER_NAME")
+    cover="<img src=\"$(pcp_html_escape "$cover_url")\" width=\"72\" height=\"72\" style=\"object-fit:cover; vertical-align:middle; margin-right:8px;\" alt=\"\">"
+    ;;
+esac
+echo "   <p>$cover$lms_mode &nbsp;/&nbsp; $lms_title</p>"
 pcp_row_end
 echo '   <p>Reported by LMS</p>'
 pcp_row_close

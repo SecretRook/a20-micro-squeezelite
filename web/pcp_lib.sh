@@ -61,6 +61,17 @@ DRIVE_UNIT_DIR="${DRIVE_UNIT_DIR:-/etc/systemd/system}"
 DRIVE_BIN_DIR="${DRIVE_BIN_DIR:-/usr/local/bin}"
 DRIVE_CRED_DIR="${DRIVE_CRED_DIR:-/etc/default}"
 BLKID="${BLKID:-/usr/sbin/blkid}"
+# Config backup destination (image 14): a20-backup.sh writes its archive here
+# unless A20_BACKUP_DIR in the config points elsewhere (internal by default -
+# "not every olimex will use one, or sd may be full"; the MUSIC card fills up
+# and dies with the OS card). Mount guards for /mnt/<name> and /media/music
+# trees live in a20-backup.sh itself (before mkdir).
+A20_BACKUP_DEFAULT_DIR="${A20_BACKUP_DEFAULT_DIR:-/var/lib/a20-backup}"
+A20_BACKUP_SCRIPT="${A20_BACKUP_SCRIPT:-/usr/local/bin/a20-backup.sh}"
+# Health log (image 14): a20-health.sh appends "epoch|temp_mC|load1|lms_ms|
+# wifi_pct" every 10 min (a20-health.timer); the Diagnostics page renders
+# sparklines from it. 1100 samples ~= 7 days.
+HEALTH_LOG="${HEALTH_LOG:-/var/lib/a20-health/samples.log}"
 
 # ----------------------------------------------------------------- form input
 
@@ -557,6 +568,78 @@ pcp_country_clean() {
   esac
 }
 
+pcp_backup_dir_clean() {
+  # Backup destination (Backup page, image 14): an absolute path using only
+  # A-Za-z0-9/_.- and at most 100 characters; anything else (and empty) means
+  # the internal default A20_BACKUP_DEFAULT_DIR. Relative paths are rejected
+  # (they would resolve against httpd's cwd). The value is written inside
+  # double quotes in the config file, so no quotes/newlines may survive.
+  v=$(printf '%s' "$1" | tr -d '\r\n"' | cut -c 1-100)
+  case "$v" in
+    /*) ;;
+    *) v="" ;;
+  esac
+  case "$v" in
+    *[!A-Za-z0-9/_.-]*) v="" ;;
+  esac
+  printf '%s' "$v"
+}
+
+# ------------------------------------------------------- health (image 14)
+# Fields in HEALTH_LOG lines "epoch|temp_mC|load1|lms_ms|wifi_pct":
+#   1=epoch 2=temp_mC 3=load1 4=lms_ms 5=wifi_pct. Blank fields are
+# legitimate (a source failed) - the helpers skip them.
+
+pcp_health_field() {
+  # pcp_health_field <n>: current (last-line) value of field n; "" when the
+  # log is absent/empty or the field is blank.
+  [ -r "$HEALTH_LOG" ] || return 0
+  awk -F'|' -v f="$1" 'END { printf "%s", $f }' "$HEALTH_LOG" 2>/dev/null
+}
+
+pcp_health_range() {
+  # pcp_health_range <n>: "cur|min|max" over the numeric values of field n
+  # in the spark window (last 180 samples); empty parts when absent.
+  # Numbers only, so the output is safe to split/eval in the CGI.
+  [ -r "$HEALTH_LOG" ] || return 0
+  tail -n 180 "$HEALTH_LOG" 2>/dev/null | awk -F'|' -v f="$1" '
+    $f ~ /^-?[0-9]+([.][0-9]+)?$/ {
+      c = $f
+      if (m1 == "" || c + 0 < m1 + 0) m1 = c
+      if (m2 == "" || c + 0 > m2 + 0) m2 = c
+    }
+    END { printf "%s|%s|%s", c, m1, m2 }
+  ' 2>/dev/null
+}
+
+pcp_health_spark() {
+  # pcp_health_spark <n>: server-side SVG polyline (180x36) of field n over
+  # the last 180 samples. Gaps (blank fields) are skipped - the remaining
+  # points are spread across the width; a flat series pads to the mid line
+  # so a spark with data is never invisible. Prints nothing without data.
+  [ -r "$HEALTH_LOG" ] || return 0
+  pts=$(tail -n 180 "$HEALTH_LOG" 2>/dev/null | awk -F'|' -v f="$1" '
+    $f ~ /^-?[0-9]+([.][0-9]+)?$/ { v[++n] = $f + 0 }
+    END {
+      if (n < 1) exit 0
+      min = v[1]; max = v[1]
+      for (i = 2; i <= n; i++) {
+        if (v[i] < min) min = v[i]
+        if (v[i] > max) max = v[i]
+      }
+      pts = ""
+      for (i = 1; i <= n; i++) {
+        x = (n == 1) ? 0 : (i - 1) * 179 / (n - 1)
+        if (max > min) y = 34 - (v[i] - min) * 32 / (max - min)
+        else y = 18
+        pts = pts sprintf("%.1f,%.1f ", x, y)
+      }
+      printf "%s", pts
+    }' 2>/dev/null)
+  [ -n "$pts" ] || return 0
+  printf '<svg class="spark" width="180" height="36" viewBox="0 0 180 36" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="%s"/></svg>' "$pts"
+}
+
 pcp_default_player_name() {
   # Default player name: Olimex-pCP-<last 4 hex of the wired MAC> - keeps
   # several boards distinct on one LMS with zero configuration (user request
@@ -571,11 +654,15 @@ pcp_default_player_name() {
 
 pcp_load_config() {
   # Auto-start defaults before sourcing so a config without them never keeps
-  # values from an earlier load in the same shell.
+  # values from an earlier load in the same shell. A20_BACKUP_DIR is captured
+  # pre-source: env (harness / pcp bs/br per-run overrides) must beat an
+  # older config line ("env override wins for tests"); on the board the CGI
+  # env never sets it, so the config value rules there.
   AUTOSTARTFAV=""
   AUTOSTARTLMS=""
   A_S_FAV="Disabled"
   A_S_LMS="Disabled"
+  _env_bd="${A20_BACKUP_DIR:-}"
   . "$CONFIG"
   PLAYER_NAME=$(pcp_clean_value "${SL_NAME}")
   [ -n "$PLAYER_NAME" ] || PLAYER_NAME=$(pcp_default_player_name)
@@ -611,6 +698,10 @@ pcp_load_config() {
   if [ "$A_S_FAV" = "Enabled" ] && [ "$A_S_LMS" = "Enabled" ]; then
     A_S_LMS=Disabled
   fi
+  # Backup destination (Backup page): env (captured above) beats the config
+  # file; empty result = internal default (/var/lib/a20-backup).
+  _cfg_bd=$(sed -n 's/^A20_BACKUP_DIR="\(.*\)"$/\1/p' "$CONFIG" 2>/dev/null | head -n 1)
+  A20_BACKUP_DIR=$(pcp_backup_dir_clean "${_env_bd:-$_cfg_bd}")
   pcp_get_theme
 }
 
@@ -662,6 +753,7 @@ pcp_write_config() {
   if [ "$A_S_FAV" = "Enabled" ] && [ "$A_S_LMS" = "Enabled" ]; then
     A_S_LMS=Disabled
   fi
+  A20_BACKUP_DIR=$(pcp_backup_dir_clean "${A20_BACKUP_DIR:-}")
   cat > "$CONFIG" <<CFGEOF
 # Defaults for squeezelite (A20-OLinuXino-MICRO player)
 # Managed by the A20 MICRO web UI (cgi-bin pages)
@@ -713,6 +805,11 @@ AUTOSTARTFAV="$AUTOSTARTFAV"
 A_S_FAV="$A_S_FAV"
 AUTOSTARTLMS="$AUTOSTARTLMS"
 A_S_LMS="$A_S_LMS"
+
+# Config backup destination (Backup page): absolute dir; empty = internal
+# default ($A20_BACKUP_DEFAULT_DIR). a20-backup.sh skips /mnt/<name> and
+# /media/music destinations while that mount is absent.
+A20_BACKUP_DIR="$A20_BACKUP_DIR"
 CFGEOF
 }
 
@@ -992,6 +1089,14 @@ pcp_player_tabs() {
     # server, like pCP's playerstabs.cgi - the local query never answered
     # on a player-only box and the tab used to vanish.
     echo "  <a class=\"tab20\" href=\"http://$SERVER_IP:${LMS_WEB_PORT:-9000}/\" title=\"LMS v$lmsv - $SERVER_IP\" target=\"_blank\">LMS</a>"
+  fi
+  # Update-available badge (image 14): reads the CACHED update check only -
+  # pcp_update_available never fetches here (the footer notice via
+  # pcp_update_notice stays; this is the second, always-visible surface).
+  # Links to About, where the update info lives.
+  upd=$(pcp_update_available)
+  if [ -n "$upd" ]; then
+    echo "  <a class=\"tab20\" href=\"/cgi-bin/about.cgi\" title=\"image $upd available - see About\" style=\"color:#b36b00;\">Update: image $upd</a>"
   fi
   # Help tab LAST, like pCP (its PlayerTabsAfter slot follows the player
   # tabs + LMS tab; audit 2027-01-01 against 10.1.1.63). pCP links Help to

@@ -1,7 +1,8 @@
 [Unit]
-Description=A20 MICRO config backup to the music card
+Description=A20 MICRO config backup (internal or configured destination)
 After=multi-user.target
 
 [Service]
 Type=oneshot
+EnvironmentFile=-/etc/default/squeezelite
 ExecStart=/usr/local/bin/a20-backup.sh

@@ -140,6 +140,67 @@ cat <<'DIAGNAVEND'
 </table>
 DIAGNAVEND
 
+# Health (7 days) - ALWAYS VISIBLE (user decision 2027-01-01d: health
+# trends are diagnostics, not setup, so they live here instead of Main).
+# Rows: current value + sparkline (last 180 samples, gaps skipped) + a
+# min/max caption over the same window. Blank fields show "-".
+h_row() { # <label> <current-html> <caption>
+  pcp_row_start "$h_parity"
+  echo "   <p>$1</p>"
+  pcp_row_mid
+  echo "   <p>$2</p>"
+  pcp_row_end
+  echo "   <p>$3</p>"
+  pcp_row_close
+  case "$h_parity" in even) h_parity=odd ;; *) h_parity=even ;; esac
+}
+h_spark() { # <field>: spark svg or ""
+  pcp_health_spark "$1"
+}
+h_num() { # <value>: echo it when numeric, else ""
+  case "$1" in ''|*[!0-9]*) echo "" ;; *) echo "$1" ;; esac
+}
+if [ -s "$HEALTH_LOG" ]; then
+  pcp_table_top "Health (7 days)"
+
+  # CPU temperature (field 2, milli-Celsius -> C)
+  h_parity=even
+  t=$(h_num "$(pcp_health_field 2)")
+  r=$(pcp_health_range 2)
+  rcur=${r%%|*}; rrest=${r#*|}; rmin=${rrest%%|*}; rmax=${rrest#*|*}
+  rmin=$(h_num "$rmin"); rmax=$(h_num "$rmax")
+  tcur="-"; [ -n "$t" ] && tcur="$((t / 1000)) C"
+  tmin="${rmin:+$((rmin / 1000)) C}"; tmax="${rmax:+$((rmax / 1000)) C}"
+  h_row "CPU temp" "$(h_spark 2) $tcur" "min ${tmin:--} / max ${tmax:--}"
+
+  # LMS response (field 4, ms)
+  l=$(h_num "$(pcp_health_field 4)")
+  r=$(pcp_health_range 4)
+  rmin=${r#*|}; rmin=${rmin%%|*}; rmax=${r##*|}
+  lcur="-"; [ -n "$l" ] && lcur="$l ms"
+  h_row "LMS response" "$(h_spark 4) $lcur" \
+    "min ${rmin:--} / max ${rmax:--} ms ($SERVER_IP)"
+
+  # Load average (field 3, 1-minute)
+  ld=$(h_num "$(pcp_health_field 3)")
+  r=$(pcp_health_range 3)
+  rmin=${r#*|}; rmin=${rmin%%|*}; rmax=${r##*|}
+  h_row "Load average" "$(h_spark 3) ${ld:--}" "min ${rmin:--} / max ${rmax:--}"
+
+  # WiFi signal (field 5, percent; "-" on wired or no adapter)
+  w=$(h_num "$(pcp_health_field 5)")
+  r=$(pcp_health_range 5)
+  rmin=${r#*|}; rmin=${rmin%%|*}; rmax=${r##*|}
+  wcur="-"; [ -n "$w" ] && wcur="$w%"
+  h_row "WiFi signal" "$(h_spark 5) $wcur" "min ${rmin:--} / max ${rmax:--} %"
+  pcp_table_end
+else
+  pcp_table_top "Health (7 days)"
+  h_parity=even
+  h_row "Samples" "no samples yet" "the collector runs every 10 min (a20-health.timer)"
+  pcp_table_end
+fi
+
 out=$(run_view "$view")
 echo '<table class="bggrey">'
 echo ' <tr>'

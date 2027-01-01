@@ -1,0 +1,8 @@
+[Unit]
+Description=A20 MICRO health sample (temp / load / LMS RTT / wifi)
+After=multi-user.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/squeezelite
+ExecStart=/usr/local/bin/a20-health.sh

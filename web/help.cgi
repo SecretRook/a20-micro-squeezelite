@@ -318,7 +318,7 @@ echo '   <p>Backup &amp; Restore (Main Page &gt; Config pages)</p>'
 pcp_row_mid
 echo '   <p>One click downloads a tar.gz of the configuration (player settings, SMB name, timezone/NTP, CPU pinning, UI password, network profiles incl. WiFi, LMS server prefs); Restore takes a previous file back, checking every member against a whitelist first</p>'
 pcp_row_end
-echo '   <p>A power-loss package also saves the config to the MUSIC card weekly (a20-backup), and the journal is RAM-only to spare the card</p>'
+echo '   <p>A power-loss package also saves the config weekly (a20-backup) to the configured destination - internal /var/lib/a20-backup by default, pick a Drives mount or the music card on the Backup page (Backup destination fieldset, with a Back up now button); destinations under a Drives mount or the music card are skipped while that mount is absent. The journal is RAM-only to spare the card</p>'
 pcp_row_close
 pcp_row_start even
 echo '   <p>Security</p>'

@@ -1,0 +1,10 @@
+[Unit]
+Description=Sample A20 MICRO health every 10 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+Unit=a20-health.service
+
+[Install]
+WantedBy=timers.target

@@ -1,5 +1,5 @@
 [Unit]
-Description=Back up A20 config to the music card (2 min after boot, then weekly)
+Description=Back up A20 config (2 min after boot, then weekly)
 
 [Timer]
 OnBootSec=2min

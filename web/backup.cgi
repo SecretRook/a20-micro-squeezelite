@@ -28,6 +28,25 @@ if [ "$FRM_action" = "download" ]; then
   exit 0
 fi
 
+if [ "$FRM_action" = "backup_dir_save" ]; then
+  # Backup destination (image 14): A20_BACKUP_DIR in the config; empty value
+  # = internal default. a20-backup.sh no-ops on /mnt/<name> and /media/music
+  # destinations while that mount is absent, so a stale pick never litters.
+  # Load config FIRST (other fields + it would clobber A20_BACKUP_DIR when
+  # sourced), then override from the form, then write.
+  pcp_load_config
+  A20_BACKUP_DIR=$(pcp_backup_dir_clean "${FRM_backup_dir:-}")
+  pcp_write_config
+  pcp_redirect "/cgi-bin/backup.cgi?dir=1"
+fi
+
+if [ "$FRM_action" = "backup_now" ]; then
+  pcp_load_config
+  A20_BACKUP_DIR="$A20_BACKUP_DIR" "$A20_BACKUP_SCRIPT" >/dev/null 2>&1
+  rc=$?
+  pcp_redirect "/cgi-bin/backup.cgi?ran=$rc"
+fi
+
 if [ "$FRM_action" = "restore" ]; then
   tmp="${TMPDIR:-/tmp}/a20restore.$$.tar.gz"
   printf '%s' "$FRM_backup_data" | tr -d ' \t\r\n' | base64 -d > "$tmp" 2>/dev/null
@@ -57,6 +76,14 @@ case "$FRM_err" in
   badmember) msg="<p style=\"color:#cc0000;\">Restore refused: the archive contains entries that are not part of an A20 MICRO config backup. Nothing was changed.</p>" ;;
   empty)     msg="<p style=\"color:#cc0000;\">The archive contained no restorable files. Nothing was changed.</p>" ;;
 esac
+[ "$FRM_dir" = "1" ] && msg="$msg<p style=\"color:#008800;\">Backup destination saved.</p>"
+if [ -n "$FRM_ran" ]; then
+  if [ "$FRM_ran" = "0" ]; then
+    msg="$msg<p style=\"color:#008800;\">Backup written - see the newest archive below.</p>"
+  else
+    msg="$msg<p style=\"color:#cc0000;\">Backup script exited with status $FRM_ran (destination not writable?).</p>"
+  fi
+fi
 restored_html=""
 if [ "$FRM_restored" = "1" ] && [ -s "$RESTORE_RESULT" ]; then
   restored_html='<p style="color:#008800;">Configuration restored. The player was restarted; settings that need it (timezone, SMB, LMS) were re-applied.</p><pre style="background:#f4f4f4; padding:6px; overflow-x:auto;">'"$(sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' "$RESTORE_RESULT")"'</pre>'
@@ -65,6 +92,53 @@ fi
 pcp_page_start "Backup & Restore" ""
 echo "$msg"
 echo "$restored_html"
+
+# Backup destination (image 14): internal /var/lib/a20-backup by default,
+# or a Drives mount / the music card. Mount-absent destinations are skipped
+# by a20-backup.sh itself (guard before mkdir).
+curdir="$A20_BACKUP_DIR"
+[ -n "$curdir" ] || curdir="$A20_BACKUP_DEFAULT_DIR"
+newest=$(ls -1t "$curdir"/a20-config-*.tar.gz 2>/dev/null | head -n 1)
+
+pcp_table_top "Backup destination"
+pcp_row_start even
+echo '   <p>Current destination</p>'
+pcp_row_mid
+echo "   <p>$(pcp_html_escape "$curdir")</p>"
+if [ -n "$newest" ]; then
+  nsz=$(wc -c < "$newest" 2>/dev/null | tr -d ' ')
+  echo "   <p style=\"font-size:11px;\">newest archive: $(pcp_html_escape "$newest") (${nsz:-0} B)</p>"
+else
+  echo '   <p style="font-size:11px;">newest archive: none yet</p>'
+fi
+pcp_row_end
+echo '<form method="post" action="/cgi-bin/backup.cgi">'
+pcp_row_start odd
+echo '   <p>Back up to</p>'
+pcp_row_mid
+echo '   <p><select name="backup_dir">'
+sel=""; [ -z "$A20_BACKUP_DIR" ] && sel=' selected'
+echo "    <option value=\"\"$sel>Internal ($A20_BACKUP_DEFAULT_DIR)</option>"
+if mountpoint -q /media/music 2>/dev/null; then
+  sel=""; [ "$A20_BACKUP_DIR" = "/media/music/a20-backup" ] && sel=' selected'
+  echo "    <option value=\"/media/music/a20-backup\"$sel>Music card (/media/music/a20-backup)</option>"
+fi
+# Only MOUNTED Drives appear: picking an absent mount would silently stop
+# backups until it is mounted again (pcp_drives_list output is consumed in
+# a subshell - echo-only, safe after a pipe).
+pcp_drives_list | while IFS='|' read -r dname dtype dtarget duser dstate dsz dfr; do
+  [ "$dstate" = "mounted" ] || continue
+  opt="/mnt/$dname/a20-backup"
+  sel=""; [ "$A20_BACKUP_DIR" = "$opt" ] && sel=' selected'
+  echo "    <option value=\"$opt\"$sel>Drive $dname ($opt)</option>"
+done
+echo '   </select></p>'
+pcp_row_end
+echo '   <p>Destinations under a Drives mount or the music card are skipped while that mount is absent - nothing is written to the SD card itself. The internal destination is always available but a reflash wipes it; pick a Drives mount for backups that survive a reflash.</p>'
+pcp_row_close
+pcp_buttons_row '<button type="submit" name="action" value="backup_dir_save">Save destination</button> <button type="submit" name="action" value="backup_now">Back up now</button>'
+pcp_table_end
+echo '</form>'
 
 pcp_table_top "Backup"
 pcp_row_start even
